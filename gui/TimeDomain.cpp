@@ -18,7 +18,7 @@ namespace gui
     void TimeDomain::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {    
         numSamples = static_cast<int64_t>(src->Count());
-        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
         isReal = src->RealSignal();        
         /*
         if(updatePeriodicYVals)
@@ -136,8 +136,8 @@ namespace gui
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
-                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
+                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;  
+                        samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
                     }                        
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 0)                       
@@ -188,8 +188,8 @@ namespace gui
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
-                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
+                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;  
+                        samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
                     }                             
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 1)                       
@@ -241,8 +241,8 @@ namespace gui
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
-                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
+                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;  
+                        samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
                     }                               
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 2)                       
@@ -294,8 +294,8 @@ namespace gui
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
-                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
+                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;  
+                        samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
                     }                            
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 3)                       
@@ -350,8 +350,8 @@ namespace gui
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;                                       
-                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
+                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;                                       
+                        samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
                     }                               
                     
                     if(markers.controlTrace == 4)                       
@@ -380,7 +380,8 @@ namespace gui
     }
 
     void TimeDomain::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
-    {     
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);     
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
         if(currentSampleIndex+samplesPerRow > numSamples)
@@ -471,7 +472,8 @@ namespace gui
     } //End Update <float>
 
     void TimeDomain::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
-    {  
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);  
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
         if(currentSampleIndex+samplesPerRow > numSamples)
@@ -582,6 +584,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##tdsampleIndexStr",currentSampleIndexStr))
         {                
             currentSampleIndex = std::stoll(currentSampleIndexStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;
@@ -601,6 +604,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##tdsamplesPerRowStr",samplesPerRowStr))
         {    
             samplesPerRow = std::stoll(samplesPerRowStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
             //Check if we went out of bounds with out expression
             if(samplesPerRow<1)
                 samplesPerRow = 1;        

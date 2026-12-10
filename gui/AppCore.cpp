@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "AppCore.h"
 
 #include <cctype>
@@ -278,6 +279,22 @@ namespace gui
         if (!found)
             lines.push_back("path=" + dir);
         return WriteLines(filename, lines);
+    }
+
+    // ---------------------------------------------------------------------------
+    void ClampView(int64_t &start, int64_t &length, int64_t total, int64_t maxLength, int64_t reserve)
+    {
+        const int64_t usable = std::max<int64_t>(total - std::max<int64_t>(reserve, 0), 1);
+        length = std::clamp<int64_t>(length, 1, std::max<int64_t>(std::min(maxLength, usable), 1));
+        start = std::clamp<int64_t>(start, 0, std::max<int64_t>(usable - length, 0));
+    }
+
+    int64_t AxisToSample(double x)
+    {
+        constexpr double limit = 4.0e18; // well inside int64_t, and sums of two stay inside too
+        if (!(x == x)) // NaN
+            return 0;
+        return static_cast<int64_t>(std::clamp(x, -limit, limit));
     }
 
     // ---------------------------------------------------------------------------

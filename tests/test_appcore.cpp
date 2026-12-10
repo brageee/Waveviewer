@@ -145,3 +145,50 @@ TEST_CASE("LoadSettings creates a default file, SetSettingsPath updates it")
     REQUIRE(LoadSettings(s3, ini.str()));
     CHECK(s3.defaultPath == longDir);
 }
+
+TEST_CASE("ClampView keeps any requested view valid without overflow")
+{
+    const int64_t big = INT64_MAX;
+    const int64_t maxLen = int64_t(1) << 26;
+    int64_t start, len;
+
+    start = 0; len = big; // "samples per row" typed as a huge number
+    ClampView(start, len, 1000000, maxLen);
+    CHECK(start == 0);
+    CHECK(len == 1000000);
+
+    start = 5; len = big;
+    ClampView(start, len, int64_t(3000000000), maxLen); // larger file: capped at maxLen
+    CHECK(len == maxLen);
+    CHECK(start == 5);
+
+    start = big; len = 1000; // start beyond the end, sum would overflow
+    ClampView(start, len, 1000000, maxLen);
+    CHECK(start == 1000000 - 1000);
+
+    start = -big; len = -7;
+    ClampView(start, len, 1000000, maxLen);
+    CHECK(start == 0);
+    CHECK(len == 1);
+
+    start = 0; len = big; // spectrogram reserves its window at the end
+    ClampView(start, len, 1000, maxLen, 256);
+    CHECK(len == 744);
+    CHECK(start == 0);
+
+    start = 3; len = 10; // file shorter than the reserve, or empty
+    ClampView(start, len, 100, maxLen, 256);
+    CHECK(len == 1);
+    CHECK(start == 0);
+    ClampView(start, len, 0, maxLen);
+    CHECK(len == 1);
+    CHECK(start == 0);
+}
+
+TEST_CASE("AxisToSample saturates")
+{
+    CHECK(AxisToSample(12.7) == 12);
+    CHECK(AxisToSample(1e30) == int64_t(4000000000000000000));
+    CHECK(AxisToSample(-1e30) == -int64_t(4000000000000000000));
+    CHECK(AxisToSample(std::nan("")) == 0);
+}

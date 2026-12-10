@@ -39,7 +39,7 @@ namespace gui
     void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         numSamples = static_cast<int64_t>(src->Count());
-        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);                
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);                
 
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
         if (ImGui::BeginTable("##spectrogramlayout", 2, flags))
@@ -147,7 +147,7 @@ namespace gui
             if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
             {
                 updatePlots = true;
-                currentSampleIndex = static_cast<int64_t>(axis.X.Min);
+                currentSampleIndex = AxisToSample(axis.X.Min);
                 if(axis.X.Min<0)
                 {
                     currentSampleIndex = 0;
@@ -172,7 +172,7 @@ namespace gui
             }
             if(std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                 updatePlots = true;
-            samplesPerRow = std::max<int64_t>(static_cast<int64_t>(axis.X.Max-axis.X.Min), 1);             
+            samplesPerRow = std::max<int64_t>(AxisToSample(axis.X.Max-axis.X.Min), 1);             
             ImPlot::EndPlot();
         }
         ImGui::SameLine();
@@ -191,6 +191,7 @@ namespace gui
 
     void Spectrogram::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);
         int miniPSDFFTSize = 256;    
         auto samples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
         samplingRate = src->Rate();
@@ -248,7 +249,8 @@ namespace gui
     } //End UpdateData float
 
     void Spectrogram::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
-    {        
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);        
         //Mini power spectrum window 
         int miniPSDFFTSize = 256;                
         auto miniSamples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
@@ -321,6 +323,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##spsampleIndexStr",currentSampleIndexStr))
         {         
             currentSampleIndex = std::stoll(currentSampleIndexStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                     currentSampleIndex = 0;            
@@ -336,6 +339,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##spsamplesPerRowStr",samplesPerRowStr))
         {
             samplesPerRow = std::stoll(samplesPerRowStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             

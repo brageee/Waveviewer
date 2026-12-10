@@ -4,6 +4,7 @@
 // ImGui so it can be unit-tested; see tests/test_appcore.cpp.
 
 #include <complex>
+#include <cstdint>
 #include <istream>
 #include <map>
 #include <string>
@@ -35,6 +36,21 @@ namespace gui
 
     /** Store the directory of `path` as the default path in the config file. */
     bool SetSettingsPath(const std::string &path, const std::string &filename);
+
+    // -----------------------------------------------------------------------
+    // View range
+    // -----------------------------------------------------------------------
+
+    /**
+     * Make [start, start+length) a valid view of a signal of `total` samples:
+     * 1 <= length <= min(maxLength, total-reserve) and the view ends inside the
+     * signal (with `reserve` samples to spare, e.g. the spectrogram window).
+     * Never overflows, whatever the inputs (user expressions can be ~2^63).
+     */
+    void ClampView(int64_t &start, int64_t &length, int64_t total, int64_t maxLength, int64_t reserve = 0);
+
+    /** A plot-axis coordinate as a sample position, saturating instead of overflowing. */
+    int64_t AxisToSample(double x);
 
     // -----------------------------------------------------------------------
     // Text parsing for the processing dialogs

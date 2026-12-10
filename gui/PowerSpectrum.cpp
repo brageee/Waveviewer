@@ -18,7 +18,7 @@ namespace gui
     void PowerSpectrum::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         numSamples = static_cast<int64_t>(src->Count());
-        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
 
         //ImGui::SameLine();
         //ImGui::BeginChild("ChildR", ImVec2(-1, -1));                                  
@@ -137,7 +137,8 @@ namespace gui
     }
 
     void PowerSpectrum::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
-    {    
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);    
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
         if(currentSampleIndex+samplesPerRow > numSamples)
@@ -230,7 +231,8 @@ namespace gui
 
 
     void PowerSpectrum::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
-    {          
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);          
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
         if(currentSampleIndex+samplesPerRow > numSamples)
@@ -328,6 +330,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##psdsampleIndexStr",currentSampleIndexStr))
         {         
             currentSampleIndex = std::stoll(currentSampleIndexStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;       
@@ -339,6 +342,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##psdsamplesPerRowStr",samplesPerRowStr))
         {
             samplesPerRow = std::stoll(samplesPerRowStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             
