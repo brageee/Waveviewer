@@ -9,5 +9,5 @@ class ImagDetect : public SampleProc<T, float>
 {
 public:
     ImagDetect(std::shared_ptr<SampleSource<T>> src);    
-    void Work(void *input, void *output, int count, size_t sampleid);
+    void Work(void *input, void *output, size_t count, int64_t sampleid);
 };

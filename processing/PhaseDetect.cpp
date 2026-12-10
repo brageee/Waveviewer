@@ -20,12 +20,12 @@ PhaseDetect<std::complex<float>>::PhaseDetect(std::shared_ptr<SampleSource<std::
 }
 
 template <typename T>
-void PhaseDetect<T>::Work(void* input, void* output, int count, size_t sampleid)
+void PhaseDetect<T>::Work(void* input, void* output, size_t count, int64_t sampleid)
 { 
 }
 
 template <>
-void PhaseDetect<float>::Work(void* input, void* output, int count, size_t sampleid)
+void PhaseDetect<float>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<float>*>(input);
     auto out = static_cast<std::vector<float>*>(output);    
@@ -37,7 +37,7 @@ void PhaseDetect<float>::Work(void* input, void* output, int count, size_t sampl
 }
 
 template <>
-void PhaseDetect<std::complex<float>>::Work(void* input, void* output, int count, size_t sampleid)
+void PhaseDetect<std::complex<float>>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<std::complex<float>>*>(input);
     auto out = static_cast<std::vector<float>*>(output);        

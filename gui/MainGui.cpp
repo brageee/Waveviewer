@@ -906,96 +906,65 @@ void MainGui::ShowSaveRange()
     }
 }
 
+namespace {
+// Write samples [first, first+count) of src to ob as raw native floats, in
+// blocks of src.GetSaveSize() samples. Returns false if a block could not be read.
+template<typename T>
+bool WriteSamples(SampleSource<T> &src, std::ofstream &ob, size_t first, size_t count)
+{
+    const size_t blockSize = static_cast<size_t>(std::max(1, src.GetSaveSize()));
+    size_t pos = first;
+    const size_t end = first + count;
+    while (pos < end)
+    {
+        const size_t length = std::min(blockSize, end - pos);
+        auto samples = src.GetSamples(pos, length);
+        if (samples == nullptr)
+            return false;
+        ob.write(reinterpret_cast<const char*>(samples->data()), static_cast<std::streamsize>(length * sizeof(T)));
+        pos += length;
+    }
+    return true;
+}
+}
+
 void MainGui::SaveSignal()
 {
-    std::ofstream ob (outFilename, std::ios::out|std::ios::binary|std::ios::ate);
-    int numSamples = (rangeMax < 0) ? deriveSignalSource->Count() : rangeMax-rangeMin;    
-    if(!deriveSignalSource->RealSignal())
-    {
-        int sampleSize = 8; //complex<float>        
-        if(derivationType == FREQSHIFT)
-        {
-            //Special case where we want to keep phase reference through save operation
-            std::shared_ptr<FreqShift<std::complex<float>>> concrete = std::dynamic_pointer_cast<FreqShift<std::complex<float>>>(deriveSignalSource);
-            concrete->KeepPhaseReference(true);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1;        
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-            concrete->KeepPhaseReference(false);
-        } else
-        {
-            std::shared_ptr<SampleSource<std::complex<float>>> concrete = std::dynamic_pointer_cast<SampleSource<std::complex<float>>>(deriveSignalSource);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1;        
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-        }
-        
-    } else
-    {
-        int sampleSize = 4; //float
-        if(derivationType == FREQSHIFT)
-        {
-            //Special case where we want to keep phase reference through save operation
-            std::shared_ptr<FreqShift<float>> concrete = std::dynamic_pointer_cast<FreqShift<float>>(deriveSignalSource);
-            concrete->KeepPhaseReference(true);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1; 
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-            concrete->KeepPhaseReference(false);
-        } else
-        {        
-            std::shared_ptr<SampleSource<float>> concrete = std::dynamic_pointer_cast<SampleSource<float>>(deriveSignalSource);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1; 
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-        }
-    }
-    ob.close();
     saveConfigured = false;
+    if (deriveSignalSource == nullptr)
+        return;
+
+    // Clamp the requested range to the signal ([0, -1] means "everything").
+    const int64_t total = static_cast<int64_t>(deriveSignalSource->Count());
+    int64_t first = std::max<int64_t>(0, std::min<int64_t>(rangeMin, rangeMax < 0 ? rangeMin : rangeMax));
+    int64_t last = (rangeMax < 0) ? total : std::max<int64_t>(rangeMin, rangeMax);
+    first = std::min(first, total);
+    last = std::min(last, total);
+    if (last <= first)
+    {
+        std::cerr << "SaveSignal: empty range" << std::endl;
+        return;
+    }
+
+    std::ofstream ob(outFilename, std::ios::out | std::ios::binary | std::ios::trunc);
+    if (!ob.is_open())
+    {
+        std::cerr << "SaveSignal: could not open '" << outFilename << "'" << std::endl;
+        return;
+    }
+
+    // Processing blocks are stateless with respect to position, so saving in
+    // blocks gives exactly the same samples as one large request.
+    bool ok;
+    if (!deriveSignalSource->RealSignal())
+        ok = WriteSamples(*std::dynamic_pointer_cast<SampleSource<std::complex<float>>>(deriveSignalSource), ob,
+                          static_cast<size_t>(first), static_cast<size_t>(last - first));
+    else
+        ok = WriteSamples(*std::dynamic_pointer_cast<SampleSource<float>>(deriveSignalSource), ob,
+                          static_cast<size_t>(first), static_cast<size_t>(last - first));
+    if (!ok)
+        std::cerr << "SaveSignal: failed to read samples" << std::endl;
+    ob.close();
 }
 
 void MainGui::DeriveSignal()

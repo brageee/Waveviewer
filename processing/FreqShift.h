@@ -9,14 +9,11 @@ class FreqShift : public SampleProc<T, T>
 {
 public:
     FreqShift(std::shared_ptr<SampleSource<T>> src, float shift);    
-    void Work(void *input, void *output, int count, size_t sampleid);
+    void Work(void *input, void *output, size_t count, int64_t sampleid);
     void SetShift(float s );
-    void KeepPhaseReference(bool ref) { keepPhaseRef = ref; }
+    float GetShift() const { return shift; }
 private:
     float shift = 0.0f;
-    float normShift = 0.0f;
-    float _rate = 0.0f;
-    float prevPhase = 0.0f;
-    float twoPi = 2*M_PI;
-    bool keepPhaseRef = false;
+    double normShift = 0.0;   // cycles per sample
+    double _rate = 0.0;
 };

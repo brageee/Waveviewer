@@ -1,155 +1,135 @@
 #include "OFDMDemod.h"
 
+#include <algorithm>
+#include <cmath>
+
 template <typename T>
 OFDMDemod<T>::OFDMDemod(std::shared_ptr<SampleSource<T>> src, OFDMDemodVars vars)
 {
    
 }
 
-template <>
-OFDMDemod<std::complex<float>>::OFDMDemod(std::shared_ptr<SampleSource<std::complex<float>>> src, OFDMDemodVars vars) : SampleProc(src)
+template <typename T>
+void OFDMDemod<T>::FreeFFT()
 {
-    fftSize = vars.fftSize;
-    cpLen = vars.cpLen;
-    ofdmSymLen = fftSize+cpLen;
-    sampleReference = vars.sampleReference;
-    ofdmSymStartRef = sampleReference+vars.symStart;
-    cpBasedShift = vars.cpBasedShift;
-    initFreqShift = vars.initFreqShift;    
-    numSymsToEstimateOffset = vars.numSymsToEstimateOffset; 
-    numPilotCarriers = vars.pilotCarrierIndices.size(); 
-    pilotCarrierEq = vars.pilotCarrierEq;
-    pilotCarrierIndices = vars.pilotCarrierIndices;  
-    pilotPhaseError.resize(numPilotCarriers);
-    interPoints.resize(numPilotCarriers);
-    sampleRate = static_cast<float>(src->Rate());
-    InitProc();
+    if (plan)   { fftwf_destroy_plan(plan); plan = nullptr; }
+    if (fftIn)  { fftwf_free(fftIn);  fftIn = nullptr; }
+    if (fftOut) { fftwf_free(fftOut); fftOut = nullptr; }
 }
 
 template <typename T>
 void OFDMDemod<T>::InitProc()
 {
-    fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex)); 
-    fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex)); 
-    plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);    
+    FreeFFT();
+    fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
+    fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
+    plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
 
     //Estimate freq offset (can only correct up to carrier-spacing/2)
+    initialFreqOffset = 0.0f;
     if(initFreqShift)
-        initialFreqOffset = GetCarrierOffset(numSymsToEstimateOffset);   
+        initialFreqOffset = GetCarrierOffset(numSymsToEstimateOffset);
 }
 
 template <typename T>
 void OFDMDemod<T>::Reconfigure(OFDMDemodVars vars)
 {
-
 }
 
 template <>
 void OFDMDemod<std::complex<float>>::Reconfigure(OFDMDemodVars vars)
 {
-    fftSize = vars.fftSize;
-    cpLen = vars.cpLen;
+    fftSize = std::max(2, vars.fftSize);
+    fftSize += fftSize % 2; // FFT shift below assumes an even size
+    cpLen = std::max(0, vars.cpLen);
     ofdmSymLen = fftSize+cpLen;
     sampleReference = vars.sampleReference;
     ofdmSymStartRef = sampleReference+vars.symStart;
-    cpBasedShift = vars.cpBasedShift;
-    initFreqShift = vars.initFreqShift;    
-    numSymsToEstimateOffset = vars.numSymsToEstimateOffset; 
-    pilotCarrierIndices = vars.pilotCarrierIndices;  
-    numPilotCarriers = pilotCarrierIndices.size();
-    pilotCarrierEq = vars.pilotCarrierEq;    
-    pilotPhaseError.resize(numPilotCarriers);
-    interPoints.resize(numPilotCarriers);
+    cpBasedShift = vars.cpBasedShift && cpLen > 0;
+    initFreqShift = vars.initFreqShift;
+    numSymsToEstimateOffset = vars.numSymsToEstimateOffset;
+    pilotCarrierEq = vars.pilotCarrierEq;
 
-    fftwf_free(fftIn);
-    fftwf_free(fftOut);
-    fftwf_destroy_plan(plan);
+    // Keep only pilot indices that are real carriers, sorted and unique
+    // (the spline interpolator needs strictly increasing x values).
+    pilotCarrierIndices.clear();
+    for (int idx : vars.pilotCarrierIndices)
+        if (idx >= 0 && idx < fftSize)
+            pilotCarrierIndices.push_back(idx);
+    std::sort(pilotCarrierIndices.begin(), pilotCarrierIndices.end());
+    pilotCarrierIndices.erase(std::unique(pilotCarrierIndices.begin(), pilotCarrierIndices.end()), pilotCarrierIndices.end());
+    numPilotCarriers = static_cast<int>(pilotCarrierIndices.size());
+    pilotPhaseError.assign(numPilotCarriers, 0.0f);
+    interPoints.resize(numPilotCarriers);
 
     InitProc();
 }
 
-template <typename T>
-OFDMDemod<T>::~OFDMDemod() 
+template <>
+OFDMDemod<std::complex<float>>::OFDMDemod(std::shared_ptr<SampleSource<std::complex<float>>> src, OFDMDemodVars vars) : SampleProc(src)
 {
-    
+    sampleRate = static_cast<float>(src->Rate());
+    Reconfigure(vars);
+}
+
+template <typename T>
+OFDMDemod<T>::~OFDMDemod()
+{
+    FreeFFT();
+}
+
+template <typename T>
+size_t OFDMDemod<T>::Count()
+{
+    const int64_t srcCount = static_cast<int64_t>(this->src->Count());
+    if (srcCount == 0)
+        return 0;
+    const int64_t q0 = FloorDiv(-ofdmSymStartRef, ofdmSymLen);
+    const int64_t qLast = FloorDiv(srcCount - 1 - ofdmSymStartRef, ofdmSymLen);
+    return static_cast<size_t>((qLast - q0 + 1) * fftSize);
 }
 
 template <typename T>
 std::unique_ptr<std::vector<T>> OFDMDemod<T>::GetSamples(size_t start, size_t length)
 {
-    // TODO: base this on the actual history required
-    //auto history = std::min(start, (size_t)256);
-    size_t history = 0;
-    //Find closest OFDM symbol start
-    int numSamplesToReturn = length;
-    int numSymbols; //number of OFDM symbols we in demod (length)/ofdmSymLen+1
-    int symStart; //OFDM symbol start that we use when calling GetSamples from src
-    int offset; //difference between start and symStart,
-    numSymbols = numSamplesToReturn/fftSize+2; //+2 so we handle offsets from OFDM symbol start          
+    if (start + length > Count())
+        return nullptr;
+    auto dest = std::make_unique<std::vector<T>>(length, T(0));
+    if (length == 0)
+        return dest;
 
-    //Find closest OFDM symbol to start
-    int sampleDiff = static_cast<int>(start) - ofdmSymStartRef;
-    int symbolDiff = abs(sampleDiff) / ofdmSymLen;
-    if(sampleDiff>0)
-        symStart = ofdmSymStartRef+symbolDiff*ofdmSymLen;
-    else
-        symStart = ofdmSymStartRef-symbolDiff*ofdmSymLen;
-    if(symStart < 0)
-        std::cout << "Error in ofdm demod" << std::endl;    
-    offset = abs(sampleDiff)%ofdmSymLen;    
-    if(offset > ofdmSymLen)
-        std::cout << "Error in ofdm demod" << std::endl;
-    if(offset < 0)
-    {
-        std::cout << "Error in ofdm demod" << std::endl;        
-    }      
+    // Output sample n belongs to OFDM symbol q = q0 + n / fftSize, which
+    // starts at source index ofdmSymStartRef + q * ofdmSymLen.
+    const int64_t q0 = FloorDiv(-ofdmSymStartRef, ofdmSymLen);
+    const int64_t n0 = static_cast<int64_t>(start);
+    const int64_t n1 = n0 + static_cast<int64_t>(length) - 1;
+    const int64_t qa = q0 + n0 / fftSize;
+    const int64_t qb = q0 + n1 / fftSize;
+    const int64_t numSymbols = qb - qa + 1;
+    const int64_t srcStart = ofdmSymStartRef + qa * ofdmSymLen;
 
-    while(this->src->Count() < symStart + numSymbols*ofdmSymLen)
-    {
-        numSymbols--;
-        numSamplesToReturn -= fftSize;
-        //symStart -= ofdmSymLen;
-    }  
-    if(numSymbols == 0 || numSamplesToReturn < 0)
-    {
-        auto temp = std::make_unique<std::vector<T>>(length,0);        
-        return temp;
-    }
-        
-    //Get samples on cut
-    auto samples = this->src->GetSamples(symStart, numSymbols*ofdmSymLen);
-    if (samples == nullptr)
-    	return nullptr;          
-           
-    auto temp = std::make_unique<std::vector<T>>(numSymbols*fftSize);
-    //std::cout << "Calling work" << std::endl;
-    Work(samples.get(), temp.get(), (numSymbols-1)*ofdmSymLen, 0);
+    auto samples = GetSamplesPadded(*this->src, srcStart, static_cast<size_t>(numSymbols * ofdmSymLen));
+    std::vector<T> demod(static_cast<size_t>(numSymbols * fftSize));
+    Work(samples.get(), &demod, samples->size(), srcStart);
 
-    //Out of bounds checks
-    if(offset>=fftSize)
-        offset = 0;//requested start is a CP
-    //while(numSamplesToReturn < (numSymbols-1)*fftSize)        
-    //    numSamplesToReturn -= fftSize;
-    //if(numSamplesToReturn < 0)
-    //    std::cout << "Error in ofdm demod" << std::endl;
-    auto dest = std::make_unique<std::vector<T>>(numSamplesToReturn);
-    //QMutexLocker ml(&mutex);
-    //OFDMDemod Work operates on complete OFDM symbols                
-    for (size_t i = offset; i < numSamplesToReturn+offset; i++)
-    {        
-        dest.get()->at(i-offset) = temp.get()->at(i);
-    }
-    //std::cout << "Done" << std::endl;
+    const int64_t offset = n0 - (qa - q0) * fftSize;
+    std::copy(demod.begin() + offset, demod.begin() + offset + static_cast<int64_t>(length), dest->begin());
     return dest;
 }
 
 template <typename T>
 float OFDMDemod<T>::GetCarrierOffset(int numOFDMSymbols)
 {    
-    int numGetSamples = numOFDMSymbols*ofdmSymLen;
-    while(numGetSamples+sampleReference>this->src->Count())
-        numGetSamples -= ofdmSymLen;   
-    auto samples = this->src->GetSamples(sampleReference, numGetSamples);
+    const int64_t srcCount = static_cast<int64_t>(this->src->Count());
+    if (sampleReference < 0 || sampleReference >= srcCount || numOFDMSymbols <= 0)
+        return 0.0f;
+    int64_t numGetSamples = static_cast<int64_t>(numOFDMSymbols) * ofdmSymLen;
+    numGetSamples = std::min(numGetSamples, srcCount - sampleReference);
+    if (numGetSamples < 2 * static_cast<int64_t>(fftSize))
+        return 0.0f;
+    auto samples = this->src->GetSamples(static_cast<size_t>(sampleReference), static_cast<size_t>(numGetSamples));
+    if (samples == nullptr)
+        return 0.0f;
     vcf samplesWindow(samples.get()->begin(), samples.get()->end());
     vcf transformedData;
     processing::transforms::autoCorrTD(samplesWindow, transformedData, fftSize);
@@ -192,7 +172,6 @@ float OFDMDemod<T>::EstimateCarrierOffset(std::vector<std::complex<float>> input
         {
             integratedBlockMagFiltered[i] += integratedBlockMag[(i+j)%ofdmSymLen] * lowpassFilter[j];
         }
-        integratedBlockMagFiltered[i] = integratedBlockMagFiltered[i]/static_cast<float>(filterLen);
     }
     int maxIndex = 0;
     float maxValue = 0.0f;
@@ -210,33 +189,27 @@ float OFDMDemod<T>::EstimateCarrierOffset(std::vector<std::complex<float>> input
     return freqError;
 }
 
-template <typename T>
-int OFDMDemod<T>::GetSymbolStart(size_t start)
-{
-    return 0;    
-}
-
 
 
 template <typename T>
-void OFDMDemod<T>::Work(void* input, void* output, int count, size_t sampleid)
+void OFDMDemod<T>::Work(void* input, void* output, size_t count, int64_t sampleid)
 { 
 }
 
 template <>
-void OFDMDemod<float>::Work(void* input, void* output, int count, size_t sampleid)
+void OFDMDemod<float>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     
 }
 
 template <>
-void OFDMDemod<std::complex<float>>::Work(void* input, void* output, int count, size_t sampleid)
+void OFDMDemod<std::complex<float>>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<std::complex<float>>*>(input);
     auto out = static_cast<std::vector<std::complex<float>>*>(output);
-    int numSymbols = count/ofdmSymLen;
-    float prevPhase = 0.0f;
-    float prevPhasePerSym = 0.0f;
+    int numSymbols = static_cast<int>(count/ofdmSymLen);
+    if (numSymbols <= 0)
+        return;
     float carrierFreqErrorAvg = 0.0f;    
     auto samplesIter = in->begin();    
     vcf eqBuffer;
@@ -253,9 +226,14 @@ void OFDMDemod<std::complex<float>>::Work(void* input, void* output, int count, 
     {
         vcf symT(samplesIter, samplesIter+ofdmSymLen);
         
-        //Shift symbol based on freq offset estimate from constructor
-        vcf sym(ofdmSymLen);        
-        processing::filter::FrequencyShiftTheta(symT, sym, 2*M_PI*initialFreqOffset, prevPhase);  
+        //Shift symbol based on freq offset estimate from constructor. The
+        //phase follows from the absolute sample index, so a symbol demodulates
+        //the same no matter which symbol the request started at.
+        vcf sym(ofdmSymLen);
+        double cycles = static_cast<double>(initialFreqOffset) * static_cast<double>(sampleid + static_cast<int64_t>(i) * ofdmSymLen);
+        cycles -= std::floor(cycles);
+        float prevPhase = static_cast<float>(2.0 * M_PI * cycles);
+        processing::filter::FrequencyShiftTheta(symT, sym, 2*M_PI*initialFreqOffset, prevPhase);
 
         //Shift each symbol based on its CP      
         vcf shifted;
@@ -269,7 +247,8 @@ void OFDMDemod<std::complex<float>>::Work(void* input, void* output, int count, 
             std::complex<float> cfoAvg {cfoAcc.real()/cpLen,cfoAcc.imag()/cpLen};
             float radPerSample = arg(cfoAcc)/static_cast<float>(fftSize);
             float carrierFreqError = radPerSample / (2*M_PI);
-            carrierFreqErrorAvg += carrierFreqError;            
+            carrierFreqErrorAvg += carrierFreqError;
+            float prevPhasePerSym = 0.0f; // per-symbol correction starts at the symbol start
             processing::filter::FrequencyShiftTheta(sym, shifted, radPerSample, prevPhasePerSym);            
         } else
             shifted = sym;
@@ -363,6 +342,12 @@ void OFDMDemod<std::complex<float>>::Work(void* input, void* output, int count, 
                 Y.push_back(ref);
             }
             
+        }
+        if (X.size() < 3)
+        {
+            // Not enough reliable pilots to fit a spline: output unequalized.
+            std::copy(eqBuffer.begin(), eqBuffer.end(), out->begin());
+            return;
         }
         tk::spline s(X,Y);
         for (size_t i = 0; i < numSymbols; i++)

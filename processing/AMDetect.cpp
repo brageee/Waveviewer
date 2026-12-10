@@ -20,12 +20,12 @@ AMDetect<std::complex<float>>::AMDetect(std::shared_ptr<SampleSource<std::comple
 }
 
 template <typename T>
-void AMDetect<T>::Work(void* input, void* output, int count, size_t sampleid)
+void AMDetect<T>::Work(void* input, void* output, size_t count, int64_t sampleid)
 { 
 }
 
 template <>
-void AMDetect<float>::Work(void* input, void* output, int count, size_t sampleid)
+void AMDetect<float>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<float>*>(input);
     auto out = static_cast<std::vector<float>*>(output);
@@ -36,7 +36,7 @@ void AMDetect<float>::Work(void* input, void* output, int count, size_t sampleid
 }
 
 template <>
-void AMDetect<std::complex<float>>::Work(void* input, void* output, int count, size_t sampleid)
+void AMDetect<std::complex<float>>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<std::complex<float>>*>(input);
     auto out = static_cast<std::vector<float>*>(output);    

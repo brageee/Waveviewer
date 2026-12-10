@@ -30,7 +30,6 @@ namespace gui
         }
         fftwf_free(fftForwardIn);
         fftwf_free(fftForwardOut);
-        fftwf_cleanup();
     }
 
     void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)

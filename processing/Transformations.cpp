@@ -1,10 +1,32 @@
 #include "Transformations.h"
 
+#include <algorithm>
+#include <cstring>
+
 using namespace processing::windowing;
 using namespace std;
 
 namespace processing::transforms
 {
+    namespace
+    {
+        // Copy input into the FFTW buffer, zero-padding (or truncating) to fftSize.
+        void LoadFFTInput(const std::vector<std::complex<float>> &input, fftwf_complex *fftIn, unsigned int fftSize)
+        {
+            const size_t n = std::min<size_t>(input.size(), fftSize);
+            for (size_t i = 0; i < n; i++)
+            {
+                fftIn[i][0] = input[i].real();
+                fftIn[i][1] = input[i].imag();
+            }
+            for (size_t i = n; i < fftSize; i++)
+            {
+                fftIn[i][0] = 0.0f;
+                fftIn[i][1] = 0.0f;
+            }
+        }
+    }
+
     /**
      * Performs complex 1d fft on complex float input and returns std::vector<float> of 
      * power spectrum 
@@ -13,19 +35,12 @@ namespace processing::transforms
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();        
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
         //Resize output             
-        output.resize(fftSize);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < fftSize; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -36,20 +51,13 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
     }
 
     void fftCFCF(std::vector<std::complex<float>> &input, std::vector<std::complex<float>> &output, unsigned int fftSize, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut)
     {        
         //Resize output             
-        output.resize(fftSize);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < fftSize; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -68,19 +76,12 @@ namespace processing::transforms
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_BACKWARD, FFTW_ESTIMATE);
         //Resize output             
-        output.resize(numSamples);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < numSamples; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -92,21 +93,13 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();        
     }
 
     void ifftCFCF(std::vector<std::complex<float>> &input, std::vector<std::complex<float>> &output, unsigned int fftSize, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut)
     {
-        unsigned int numSamples = input.size();
         //Resize output             
-        output.resize(numSamples);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < numSamples; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -217,20 +210,13 @@ namespace processing::transforms
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
-        fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(numSamples * sizeof(fftwf_complex));
-        fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));        
+        fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
+        fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
         plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
-        //Resize output             
+        //Resize output
         std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize);   
-        //Copy input to fftIn        
-        for (size_t i = 0; i < numSamples; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        fftMagSqT.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -242,14 +228,12 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
     }    
 
     void PowerSpectrumLogCFF(std::vector<std::complex<float>> &input, std::vector<float> &fftMagSq, unsigned int fftSize, int power)
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * power * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * power * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize * power, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
@@ -272,8 +256,8 @@ namespace processing::transforms
                 realSum += fabs(interpolated[i].real());
             }
 
-            float realAvg = realSum / interpolated.size();
-            float scalingFactor = 1.0 / realAvg;
+            float realAvg = interpolated.empty() ? 0.0f : realSum / interpolated.size();
+            float scalingFactor = (realAvg > 0.0f) ? 1.0f / realAvg : 1.0f;
 
             for(int i = 0; i < interpolated.size(); i++)
             {
@@ -283,13 +267,7 @@ namespace processing::transforms
             powerToGo = (int)(powerToGo/2);
         }
 
-        //Copy input to fftIn        
-        for (size_t i = 0; i < fftSize * power; i++)
-        {
-            /* code */
-            fftIn[i][0] = interpolated[i].real();
-            fftIn[i][1] = interpolated[i].imag();
-        }
+        LoadFFTInput(interpolated, fftIn, fftSize * power);
 
         //Execute fft
         fftwf_execute(plan);
@@ -307,14 +285,12 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
     }
 
     void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window)
     {
          //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize * upsample, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
@@ -364,6 +340,7 @@ namespace processing::transforms
             //Apply window
             std::vector<float> windowOutput(fftSize * upsample);
             int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
+            localWindowLen = std::min(localWindowLen, static_cast<int>(fftSize * upsample)); // window longer than FFT: truncate
             remainingSamples -= localWindowLen;
             for (int i = 0; i < localWindowLen; i++)
             {                
@@ -401,7 +378,6 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
 
     }
 
@@ -409,7 +385,6 @@ namespace processing::transforms
     {
          //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize * upsample, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
@@ -458,6 +433,7 @@ namespace processing::transforms
             //Apply window
             vcf windowOutput(fftSize * upsample);
             int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
+            localWindowLen = std::min(localWindowLen, static_cast<int>(fftSize * upsample)); // window longer than FFT: truncate
             remainingSamples -= localWindowLen;
             for (int i = 0; i < localWindowLen; i++)
             {                
@@ -495,7 +471,6 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
 
     }
 
@@ -546,6 +521,7 @@ namespace processing::transforms
             //Apply window
             std::vector<float> windowOutput(fftSize * upsample);
             int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
+            localWindowLen = std::min(localWindowLen, static_cast<int>(fftSize * upsample)); // window longer than FFT: truncate
             remainingSamples -= localWindowLen;
             for (int i = 0; i < localWindowLen; i++)
             {                
@@ -628,6 +604,7 @@ namespace processing::transforms
             //Apply window
             vcf windowOutput(fftSize * upsample);
             int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
+            localWindowLen = std::min(localWindowLen, static_cast<int>(fftSize * upsample)); // window longer than FFT: truncate
             remainingSamples -= localWindowLen;
             for (int i = 0; i < localWindowLen; i++)
             {                
@@ -705,6 +682,7 @@ namespace processing::transforms
             //Apply window
             std::vector<float> windowOutput(fftSize * upsample);
             int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
+            localWindowLen = std::min(localWindowLen, static_cast<int>(fftSize * upsample)); // window longer than FFT: truncate
             remainingSamples -= localWindowLen;
             for (int i = 0; i < localWindowLen; i++)
             {                
@@ -783,6 +761,7 @@ namespace processing::transforms
             //Apply window
             vcf windowOutput(fftSize * upsample);
             int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
+            localWindowLen = std::min(localWindowLen, static_cast<int>(fftSize * upsample)); // window longer than FFT: truncate
             remainingSamples -= localWindowLen;
             for (int i = 0; i < localWindowLen; i++)
             {                
@@ -915,8 +894,8 @@ namespace processing::transforms
                 realSum += fabs(interpolated[i]);
             }
 
-            float realAvg = realSum / interpolated.size();
-            float scalingFactor = 1.0 / realAvg;
+            float realAvg = interpolated.empty() ? 0.0f : realSum / interpolated.size();
+            float scalingFactor = (realAvg > 0.0f) ? 1.0f / realAvg : 1.0f;
 
             for(int i = 0; i < interpolated.size(); i++)
             {
@@ -969,8 +948,8 @@ namespace processing::transforms
                 realSum += fabs(interpolated[i].real());
             }
 
-            float realAvg = realSum / interpolated.size();
-            float scalingFactor = 1.0 / realAvg;
+            float realAvg = interpolated.empty() ? 0.0f : realSum / interpolated.size();
+            float scalingFactor = (realAvg > 0.0f) ? 1.0f / realAvg : 1.0f;
 
             for(int i = 0; i < interpolated.size(); i++)
             {
@@ -1006,18 +985,15 @@ namespace processing::transforms
     void CalculateWaterfallLiquid(vcf input, vector<float> &output, unsigned int nfft, liquid_window_type window, unsigned int windowLength, unsigned int delay, unsigned int time)
     {
         spwaterfallcf periodogram = spwaterfallcf_create(nfft, window, windowLength, delay, time);
-        spwaterfallcf_print(periodogram);
         unsigned int numSamples = input.size();
         spwaterfallcf_write(periodogram, input.data(), numSamples);
-        //spwaterfallcf_export(periodogram, "waterfalltest");
-        //spwaterfallf_set_rate(<#spwaterfallf _q#>, <#float _rate#>)
-        const float * psd = (float *) malloc(nfft * 2 * time * sizeof(float));
-        psd = spwaterfallcf_get_psd(periodogram);
+        const float * psd = spwaterfallcf_get_psd(periodogram); // owned by periodogram
         output.resize(nfft*2*time);
-        for (int i = 0; i < nfft*2*time; i++)
+        for (unsigned int i = 0; i < nfft*2*time; i++)
         {
             output[i] = psd[i];
-        }        
+        }
+        spwaterfallcf_destroy(periodogram);
     }
 
     /**
@@ -1090,7 +1066,6 @@ namespace processing::transforms
         fftwf_free(rx);
         fftwf_destroy_plan(planf);
         fftwf_destroy_plan(planb);
-        fftwf_cleanup();
     }
 
 
@@ -1162,7 +1137,6 @@ namespace processing::transforms
         fftwf_free(rx);
         fftwf_destroy_plan(planf);
         fftwf_destroy_plan(planb);
-        fftwf_cleanup();
     }
 
     void autoCorrTD(std::vector<float> input, std::vector<float> &output, int delay)
@@ -1172,9 +1146,10 @@ namespace processing::transforms
         int delayIndex;
         for (size_t i = 0; i < inputSize; i++)
         {
-            delayIndex = i + delay;
-            if(delayIndex >= inputSize)
-                delayIndex -= inputSize;
+            // circular delay; any delay (negative or > size) wraps
+            delayIndex = static_cast<int>((static_cast<int64_t>(i) + delay) % inputSize);
+            if(delayIndex < 0)
+                delayIndex += inputSize;
             output[i] = input[i]*input[delayIndex];
         }        
     }
@@ -1186,9 +1161,10 @@ namespace processing::transforms
         int delayIndex;
         for (size_t i = 0; i < inputSize; i++)
         {
-            delayIndex = i + delay;
-            if(delayIndex >= inputSize)
-                delayIndex -= inputSize;
+            // circular delay; any delay (negative or > size) wraps
+            delayIndex = static_cast<int>((static_cast<int64_t>(i) + delay) % inputSize);
+            if(delayIndex < 0)
+                delayIndex += inputSize;
             output[i] = input[i]*conj(input[delayIndex]);
         }
         
@@ -1230,7 +1206,6 @@ namespace processing::transforms
         {
             integratedBlockMagFiltered[i] += integratedBlockMag[(i+j)%symbolPeriod] * lowpassFilter[j];
         }
-        integratedBlockMagFiltered[i] = integratedBlockMagFiltered[i]/static_cast<float>(filterLen);
     }
     output = integratedBlockMagFiltered;    
    }
@@ -1270,7 +1245,6 @@ namespace processing::transforms
         {
             integratedBlockMagFiltered[i] += integratedBlockMag[(i+j)%symbolPeriod] * lowpassFilter[j];
         }
-        integratedBlockMagFiltered[i] = integratedBlockMagFiltered[i]/static_cast<float>(filterLen);
     }
     output = integratedBlockMagFiltered;    
    }

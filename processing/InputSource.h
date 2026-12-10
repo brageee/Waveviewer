@@ -20,8 +20,7 @@ template<typename T>
 class InputSource : public SampleSource<T>
 {
 private:
-    FILE *inputFile = nullptr;
-    size_t numSamples = 0;    
+    size_t numSamples = 0;
     std::ifstream fileHandler;
     //uchar *mmapData = nullptr;
     std::unique_ptr<SampleAdapter<T>> sampleAdapter;
@@ -35,7 +34,7 @@ public:
     void Cleanup();
     size_t OpenFile(FileInfo fileInfo);
     std::unique_ptr<std::vector<T>> GetSamples(size_t start, size_t length);
-    size_t Count() {
+    size_t Count() override {
         return numSamples;
     };        
     void SetFormat(std::string fmt);   

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <cstdint>
 #include <complex>
+#include <string>
 #include <vector>
 
 /*
@@ -66,7 +67,7 @@ inline bool IsSupported(DataType dt)
 
 inline bool IsComplex(DataType dt)
 {
-    if(dt == COMPLEX_FLOAT32 || dt == COMPLEX_FLOAT32_BYTE_SWAPPED || dt == COMPLEX_INT16_BIG_ENDIAN || dt == COMPLEX_INT16_LITTLE_ENDIAN || dt == COMPLEX_INT8 || dt == COMPLEX_UINT8)
+    if(dt == COMPLEX_DOUBLE || dt == COMPLEX_FLOAT32 || dt == COMPLEX_FLOAT32_BYTE_SWAPPED || dt == COMPLEX_INT16_BIG_ENDIAN || dt == COMPLEX_INT16_LITTLE_ENDIAN || dt == COMPLEX_INT8 || dt == COMPLEX_UINT8)
         return true;
     else    
         return false;
@@ -151,8 +152,8 @@ inline std::string DataTypeToString(DataType dataType)
 inline DataType StringToDataType(std::string dataTypeString)
 {
     // Remove '"" from start or end if present
-    if(dataTypeString.front() == '\"') dataTypeString.erase(0, 1);
-    if(dataTypeString.back() == '\"') dataTypeString.pop_back();
+    if(!dataTypeString.empty() && dataTypeString.front() == '\"') dataTypeString.erase(0, 1);
+    if(!dataTypeString.empty() && dataTypeString.back() == '\"') dataTypeString.pop_back();
 
     DataType ret = UNKNOWN;
     if      (dataTypeString == "complexfloat32")            { ret = COMPLEX_FLOAT32;                }
@@ -172,19 +173,27 @@ inline DataType StringToDataType(std::string dataTypeString)
     return ret;
 }
 
-static int getDataTypeByteSize(DataType dataType)
+inline int getDataTypeByteSize(DataType dataType)
 {
-    if(dataType == DataType::COMPLEX_FLOAT32 || dataType == DataType::COMPLEX_FLOAT32_BYTE_SWAPPED)
+    if(dataType == DataType::COMPLEX_DOUBLE)
+    {
+        return 2*sizeof(double);
+    }
+    else if(dataType == DataType::REAL_DOUBLE)
+    {
+        return sizeof(double);
+    }
+    else if(dataType == DataType::COMPLEX_FLOAT32 || dataType == DataType::COMPLEX_FLOAT32_BYTE_SWAPPED)
     {
         return sizeof(std::complex<float>);
     }
     else if(dataType == DataType::COMPLEX_INT16_BIG_ENDIAN || dataType == DataType::COMPLEX_INT16_LITTLE_ENDIAN)
     {
-        return sizeof(std::complex<int16_t>);
+        return 2*sizeof(int16_t);
     }
     else if(dataType == DataType::COMPLEX_INT8 || dataType == DataType::COMPLEX_UINT8)
     {
-        return sizeof(std::complex<int8_t>);
+        return 2*sizeof(int8_t);
     }
     else if(dataType == DataType::REAL_FLOAT32 || dataType == DataType::REAL_FLOAT32_BYTE_SWAPPED)
     {

@@ -1,191 +1,127 @@
 #include "DDC.h"
 
-template <typename T>
-DDCProc<T>::DDCProc(std::shared_ptr<SampleSource<T>> src, float c, float _r, float _cutoff, float as)
-{
-    
-}
+#include <cmath>
 
-template <>
-DDCProc<float>::DDCProc(std::shared_ptr<SampleSource<float>> src, float c, float _r, float _cutoff, float _as) : SampleProc(src), center(c), outputRate(_r), cutoff(_cutoff), As(_as)
+template <typename T>
+DDCProc<T>::DDCProc(std::shared_ptr<SampleSource<T>> src, float c, float _r, float _cutoff, float _as)
+    : SampleProc<T, T>(src), outputRate(_r), As(_as), cutoff(_cutoff), center(c)
 {
     inputRate = this->src->Rate();
-    normShift = center/inputRate;
-    prevPhase = 0.0f;
-    resampleRate = outputRate / inputRate; 
-    maxSamplesFromSrc = static_cast<int>(this->src->Count());
-    maxNumSamples = maxSamplesFromSrc * resampleRate;  
-    InitReal() ;
-}
-
-
-template <>
-DDCProc<std::complex<float>>::DDCProc(std::shared_ptr<SampleSource<std::complex<float>>> src,  float c, float _r, float _cutoff, float _as) : SampleProc(src), center(c), outputRate(_r), cutoff(_cutoff), As(_as)
-{
-    inputRate = this->src->Rate();
-    normShift = center/inputRate;
-    prevPhase = 0.0f;
-    resampleRate = outputRate / inputRate;
-    maxSamplesFromSrc = static_cast<int>(this->src->Count());
-    maxNumSamples = maxSamplesFromSrc * resampleRate;
-    InitComplex();
+    if (inputRate <= 0.0) inputRate = 1.0;
+    Init();
 }
 
 template <typename T>
-void DDCProc<T>::InitReal()
+DDCProc<T>::~DDCProc()
 {
-    qr = msresamp_rrrf_create(resampleRate, As); 
-    unsigned int h_len = estimate_req_filter_len(0.05f, As);
-    float h[h_len];
-    liquid_firdes_kaiser(h_len, cutoff/inputRate, As, 0.0f, h); 
-    realFilter = firfilt_rrrf_create(h, h_len);
+    DestroyFilter();
 }
 
 template <typename T>
-void DDCProc<T>::InitComplex()
+void DDCProc<T>::DestroyFilter()
 {
-    qc = msresamp_crcf_create(resampleRate, As); 
-    unsigned int h_len = estimate_req_filter_len(0.05f, As);
-    complexFilter = firfilt_crcf_create_kaiser(h_len, cutoff/inputRate, As, 0.0f);
+    if (realFilter)    { firfilt_rrrf_destroy(realFilter);    realFilter = nullptr; }
+    if (complexFilter) { firfilt_crcf_destroy(complexFilter); complexFilter = nullptr; }
+}
+
+template <typename T>
+void DDCProc<T>::Init()
+{
+    if (outputRate <= 0.0) outputRate = inputRate;
+    normShift = center / inputRate;
+    resampler.Configure(outputRate / inputRate, As);
+
+    filterLen = estimate_req_filter_len(0.05f, As);
+    if (filterLen < 1) filterLen = 1;
+    float fc = static_cast<float>(cutoff / inputRate);
+    fc = std::min(std::max(fc, 1e-4f), 0.5f);
+    std::vector<float> h(filterLen);
+    liquid_firdes_kaiser(filterLen, fc, As, 0.0f, h.data());
+    DestroyFilter();
+    realFilter = firfilt_rrrf_create(h.data(), filterLen);
+    complexFilter = firfilt_crcf_create(h.data(), filterLen);
 }
 
 template <typename T>
 void DDCProc<T>::Reconfigure(float c, float _r, float _cutoff, float as)
 {
-    
-}
-
-template <>
-void DDCProc<float>::Reconfigure(float c, float _r, float _cutoff, float as)
-{
-    center = c; 
+    center = c;
     outputRate = _r;
-    cutoff = _cutoff,
+    cutoff = _cutoff;
     As = as;
-    normShift = center/inputRate;
-    prevPhase = 0.0f;
-    resampleRate = outputRate / inputRate;
-    firfilt_rrrf_destroy(realFilter);
-    msresamp_rrrf_destroy(qr);
-    InitReal();
+    Init();
 }
 
-template <>
-void DDCProc<std::complex<float>>::Reconfigure(float c, float _r, float _cutoff, float as)
+namespace {
+inline double DDCPhase(double normShift, int64_t n)
 {
-    center = c; 
-    outputRate = _r;
-    cutoff = _cutoff,
-    As = as;
-    normShift = center/inputRate;
-    prevPhase = 0.0f;
-    resampleRate = outputRate / inputRate;
-    firfilt_crcf_destroy(complexFilter);
-    msresamp_crcf_destroy(qc);
-    InitComplex();
+    double cycles = normShift * static_cast<double>(n);
+    cycles -= std::floor(cycles);
+    return 2.0 * M_PI * cycles;
 }
 
-template <typename T>
-DDCProc<T>::~DDCProc() 
+// Mix down. Real signals keep the original behaviour (multiply by a sine).
+inline void Mix(std::vector<float> &x, double normShift, int64_t first)
 {
-    //msresamp_rrrf_destroy(qr);
-    //msresamp_crcf_destroy(qc);
+    const double inc = 2.0 * M_PI * normShift;
+    double theta = DDCPhase(normShift, first);
+    for (auto &v : x) {
+        v *= static_cast<float>(std::sin(theta));
+        theta += inc;
+        if (theta >= 2.0 * M_PI) theta -= 2.0 * M_PI; else if (theta < 0.0) theta += 2.0 * M_PI;
+    }
 }
+inline void Mix(std::vector<std::complex<float>> &x, double normShift, int64_t first)
+{
+    const double inc = 2.0 * M_PI * normShift;
+    double theta = DDCPhase(normShift, first);
+    for (auto &v : x) {
+        v *= std::polar(1.0f, static_cast<float>(theta));
+        theta += inc;
+        if (theta >= 2.0 * M_PI) theta -= 2.0 * M_PI; else if (theta < 0.0) theta += 2.0 * M_PI;
+    }
+}
+inline void Filter(firfilt_rrrf f, firfilt_crcf, std::vector<float> &x, std::vector<float> &y)
+{
+    firfilt_rrrf_reset(f);
+    firfilt_rrrf_execute_block(f, x.data(), static_cast<unsigned int>(x.size()), y.data());
+}
+inline void Filter(firfilt_rrrf, firfilt_crcf f, std::vector<std::complex<float>> &x, std::vector<std::complex<float>> &y)
+{
+    firfilt_crcf_reset(f);
+    firfilt_crcf_execute_block(f, x.data(), static_cast<unsigned int>(x.size()), y.data());
+}
+} // namespace
 
 template <typename T>
 std::unique_ptr<std::vector<T>> DDCProc<T>::GetSamples(size_t start, size_t length)
 {
-    // TODO: base this on the actual history required
-    //auto history = std::min(start, (size_t)256);
-    size_t history = 0;
-    auto samples = this->src->GetSamples(start - history, (length + history)/resampleRate);
-    if (samples == nullptr)
-    	return nullptr;
+    if (start + length > Count())
+        return nullptr;
 
-    auto temp = std::make_unique<std::vector<T>>(history + length);
+    // Filtered-signal range needed by the resampler...
+    int64_t inStart;
+    size_t inLen;
+    resampler.InputRange(static_cast<int64_t>(start), length, inStart, inLen);
+
+    // ...plus filterLen-1 raw samples of history to prime the FIR.
+    const int64_t history = static_cast<int64_t>(filterLen) - 1;
+    const int64_t rawStart = inStart - history;
+    auto raw = GetSamplesPadded(*this->src, rawStart, inLen + history);
+    Mix(*raw, normShift, rawStart); // same sign convention as FreqShift: shift by +center
+
+    std::vector<T> filtered(raw->size());
+    Filter(realFilter, complexFilter, *raw, filtered);
+
     auto dest = std::make_unique<std::vector<T>>(length);
-    //QMutexLocker ml(&mutex);
-    Work(samples.get(), temp.get(), (length + history)/resampleRate, start);        
-    for (size_t i = history; i < history+length; i++)
-    {
-        dest.get()->at(i-history) = temp.get()->at(i);
-    }
+    resampler.Process(filtered.data() + history, inStart, inLen, static_cast<int64_t>(start), length, dest->data());
     return dest;
 }
 
-
-
 template <typename T>
-void DDCProc<T>::Work(void* input, void* output, int count, size_t sampleid)
-{ 
-}
-
-template <>
-void DDCProc<float>::Work(void* input, void* output, int count, size_t sampleid)
+void DDCProc<T>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
-    auto in = static_cast<std::vector<float>*>(input);
-    auto out = static_cast<std::vector<float>*>(output);
-    float resampled[1];
-    unsigned int numResampled;
-    float filtered[count];
-    float shifted;
-    float theta = prevPhase;
-    float thetaInc = 2*float(M_PI)*normShift;
-    out->resize(count);
-    int numResampledTot = 0;
-    for (size_t i = 0; i < count; i++)
-    {
-        shifted = in->at(i) * sin(theta);
-        theta += thetaInc;
-        firfilt_rrrf_push(realFilter, shifted);
-        firfilt_rrrf_execute(realFilter, &filtered[i]);
-        /*msresamp_rrrf_execute(qr, filtered, 1, resampled, &numResampled);
-        if(numResampled>0)
-        {
-            numResampledTot++;
-            out->at(i) = resampled[0];
-        }*/
-    }
-    unsigned int numResampledSamples;
-    msresamp_rrrf_execute(qr, filtered, count, out->data(), &numResampledSamples);
-    out->resize(numResampledSamples);
-    prevPhase = theta;
-    //out->resize(numResampledTot);
-}
-
-template <>
-void DDCProc<std::complex<float>>::Work(void* input, void* output, int count, size_t sampleid)
-{
-    auto in = static_cast<std::vector<std::complex<float>>*>(input);
-    auto out = static_cast<std::vector<std::complex<float>>*>(output);
-    std::complex<float> resampled[count];
-    unsigned int numResampled;
-    std::complex<float> filtered[count];
-    std::complex<float> shifted;
-    float theta = prevPhase;
-    float thetaInc = 2*float(M_PI)*normShift;
-    out->resize(count);
-    int numResampledTot = 0;
-    for (size_t i = 0; i < count; i++)
-    {
-        shifted = in->at(i) * std::polar(1.0f, theta);
-        theta += thetaInc;
-        firfilt_crcf_push(complexFilter, shifted);
-        firfilt_crcf_execute(complexFilter, &filtered[i]);
-        /*msresamp_crcf_execute(qc, filtered, 1, resampled, &numResampled);
-        if(numResampled>0)
-        {
-            numResampledTot++;
-            out->at(i) = resampled[0];
-        }
-        */
-    }
-    //out->resize(numResampledTot);
-    unsigned int numResampledSamples;
-    msresamp_crcf_execute(qc, filtered, count, out->data(), &numResampledSamples);
-    out->resize(numResampledSamples);
-    prevPhase = theta;
-    
+    // Not used: GetSamples() does the full chain.
 }
 
 template class DDCProc<std::complex<float>>;

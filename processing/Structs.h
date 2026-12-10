@@ -15,8 +15,8 @@ struct FileInfo {
     int realOrComplex = 0;
     int sampleType = 2;
     int endianness = 0;
-    bool supportedFormat;
-    DataType datatype;
+    bool supportedFormat = false;
+    DataType datatype = UNKNOWN;
     double sampleRate = 1000.0;
     double frequency = 0.0;
     double timestampStart = 0.0;
@@ -91,9 +91,9 @@ struct FilterVars{
     double cutoff = 100.0f;
     double attenuation = 60;
     std::vector<float> realTaps;
-    char realTapsChar[10000];
+    char realTapsChar[10000] = {};
     std::vector<std::complex<float>> complexTaps;
-    char complexTapsChar[10000];
+    char complexTapsChar[10000] = {};
     bool flipTapsReal = false;
     bool flipTapsImag = false;
     int filterType = 0; //0 = taps are derived based on cf, cutoff, att, 1 = real taps provided, 2 = complex taps provided
@@ -102,21 +102,21 @@ struct FilterVars{
 struct OFDMDemodVars{
     int fftSize = 64;
     int cpLen = 16;
-    int ofdmSymLen;
-    int sampleReference;
-    int symStart;    
+    int ofdmSymLen = 80;
+    int sampleReference = 0;
+    int symStart = 0;    
     bool cpBasedShift = false;
     bool initFreqShift = true;
     std::vector<int> pilotCarrierIndices;   
-    char pilotsChar[1000] ;
+    char pilotsChar[1000] = {};
     bool pilotCarrierEq = false;
     int numSymsToEstimateOffset = 100;
 };
 
 struct TakeSkipVars {
     std::string str;
-    char chr[1000];
+    char chr[1000] = {};
     std::vector<int> pattern;
-    int sampleReference;
+    int sampleReference = 0;
     bool specifySampleReference = false;
 };

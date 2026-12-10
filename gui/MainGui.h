@@ -148,8 +148,8 @@ namespace gui
             bool saveConfigured = false;
             std::string outFilename; 
             int rangeType = 0;
-            int rangeMin;
-            int rangeMax;
+            int rangeMin = 0;
+            int rangeMax = -1;
             
 
             //Plot specific things

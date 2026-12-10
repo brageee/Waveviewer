@@ -35,8 +35,10 @@ public:
     DerivationType GetSourceType() { return sourceType; }
     void SetSourceType(DerivationType t) { sourceType = t; }
     virtual size_t Count() = 0;
-    double Rate() { return sampleRate; };
-    double RelativeBandwidth() {return relativeBandwidth; }
+    // Virtual so that processing blocks report their own (output) rate and
+    // bandwidth when called through an AbstractSampleSource pointer.
+    virtual double Rate() { return sampleRate; };
+    virtual double RelativeBandwidth() {return relativeBandwidth; }
     double GetFrequency();
     void SetRate(double rate) { sampleRate = rate; } 
     unsigned int GetID()  { return id; }  
@@ -50,10 +52,10 @@ protected:
     //double numSamples = 0;
     double relativeBandwidth = 0;
     bool reconfigurable = false;
-    DerivationType sourceType;
+    DerivationType sourceType = INPUT_SOURCE;
 
 private:
     std::set<std::shared_ptr<AbstractSampleSource>> subscribers;
-    unsigned int id;
+    unsigned int id = 0;
     
 };
