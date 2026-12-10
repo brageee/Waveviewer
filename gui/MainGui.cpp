@@ -984,6 +984,20 @@ void MainGui::ShowSaveRange()
 }
 
 namespace {
+// A parent owns its children (subscribers set) and every child owns its
+// parent (SampleProc::src), so a subtree is a ring of shared_ptrs that never
+// frees itself. Unsubscribe bottom-up to break the rings before dropping it.
+void ReleaseTree(const std::shared_ptr<AbstractSampleSource> &src)
+{
+    if(src == nullptr)
+        return;
+    for(auto &child : src->GetSubscribers())
+    {
+        ReleaseTree(child);
+        src->unsubscribe(child);
+    }
+}
+
 // Write samples [first, first+count) of src to ob as raw native floats, in
 // blocks of src.GetSaveSize() samples. Returns false if a block could not be read.
 template<typename T>
@@ -1048,8 +1062,9 @@ void MainGui::DeriveSignal()
 {   
     if(derivationType == INPUT_SOURCE)
     {
+        ReleaseTree(rootSampleSource); // the previous file's tree would otherwise leak
         if(IsComplex(fileinfo.datatype))
-        {                
+        {
             auto inputSource = std::make_shared<InputSource<std::complex<float>>>();
             inputSource->SetName("Input");
             inputSource->SetRate(fileinfo.sampleRate);         
@@ -1582,10 +1597,13 @@ void MainGui::DeleteSource(std::shared_ptr<AbstractSampleSource> src)
         return;
     const bool currentInSubtree = IsInSubtree(src, currentSampleSource);
     const bool deriveInSubtree = IsInSubtree(src, deriveSignalSource);
+    if(src != rootSampleSource && FindParent(src) == nullptr)
+        return;
+    ReleaseTree(src);
     if(src == rootSampleSource)
     {
-        // Dropping the root shared_ptr releases the whole tree. (It used to call
-        // the destructor explicitly, which then ran a second time: double free.)
+        // Dropping the root shared_ptr releases the (now unlinked) tree. (It used
+        // to call the destructor explicitly, which then ran a second time: double free.)
         rootSampleSource.reset();
         currentSampleSource = nullptr;
         deriveSignalSource = nullptr;

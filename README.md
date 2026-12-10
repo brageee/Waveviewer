@@ -82,7 +82,7 @@ averaged.
 The bar below each plot shows which part of the signal is in view: its width is
 the fraction of the signal shown. Drag it, click to jump, or use the mouse wheel
 over it. Positions are 64-bit, so files with more than 2^31 samples work. A
-single view reads at most 2^26 samples.
+single view reads at most 2^26 samples (2^24 in the time domain).
 
 ### Processing ###
 Waveviewer can also perform some processing on signals. For instance filtering or frequency shifting. This is done by right-clicking the signal name at the upper-left corner and choosing an operation. Waveviewer will then perform the chosen operation and display its output in the plot domain(s). Note that Waveviewer only does the processing for the amount of data required to display the output.

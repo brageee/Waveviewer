@@ -47,6 +47,7 @@ namespace gui
             std::string xReferenceStr = ""; // to facility math expressions
             void DownsampleColumns();
             void UpdateTexture();
+            int NumFFTs(int rows, int64_t &shift) const;
 
             vf spectrogramFull;      // fftSize*realFactor rows x numFFTsFull columns, row-major, top row = highest frequency
             int numFFTsFull = 0;

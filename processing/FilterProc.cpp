@@ -24,7 +24,8 @@ FilterProc<float>::FilterProc(std::shared_ptr<SampleSource<float>> src, FilterVa
 template <>
 FilterProc<std::complex<float>>::FilterProc(std::shared_ptr<SampleSource<std::complex<float>>> src,  FilterVars vars) : SampleProc(src)
 {
-    sampleRate = static_cast<float>(this->src->Rate());   
+    sampleRate = static_cast<float>(this->src->Rate());
+    if (sampleRate <= 0.0f) sampleRate = 1.0f;
     centerFreq = vars.centerFreq;
     cutoff = static_cast<float>(vars.cutoff / 2.0); // vars.cutoff is the two-sided pass bandwidth
     As = vars.attenuation;

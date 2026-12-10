@@ -8,8 +8,9 @@
 #include <liquid/liquid.h> //Provides filter design and firfilt
 
 /**
- * Digital down converter: mix by -center (phase from the absolute sample
- * index), low-pass filter, then resample to the output rate. Every request is
+ * Digital down converter: mix by +center (same sign convention as FreqShift;
+ * phase from the absolute sample index), low-pass filter, then resample to
+ * the output rate. Every request is
  * computed from scratch from the input around it, so results do not depend on
  * where the view starts.
  */

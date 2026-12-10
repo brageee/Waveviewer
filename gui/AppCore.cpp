@@ -223,10 +223,13 @@ namespace gui
     {
         if (value.empty() || value[0] != '$')
             return value;
-        const std::string name = value.substr(1);
+        // "$HOME/captures": the variable name ends at the first path separator
+        const size_t sep = value.find_first_of("/\\", 1);
+        const std::string name = value.substr(1, sep == std::string::npos ? std::string::npos : sep - 1);
+        const std::string rest = sep == std::string::npos ? std::string() : value.substr(sep);
         if (name == "HOME")
-            return HomeDir();
-        return GetEnv(name.c_str());
+            return HomeDir() + rest;
+        return GetEnv(name.c_str()) + rest;
     }
 
     bool LoadSettings(Settings &settings, const std::string &filename)

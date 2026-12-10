@@ -16,12 +16,12 @@ typedef exprtk::parser<double>         parser_t;
 
 namespace gui
 {
-    /** Horizontal scrollbar over [0, total) whose grab spans the visible
-     *  [start, start+viewLength) proportionally (with a minimum width).
-     *  Returns true when the user moved it. */
     /** ImGui::InputInt for 64-bit values (+/- buttons included). */
     bool InputInt64(const char *label, int64_t *value);
 
+    /** Horizontal scrollbar over [0, total) whose grab spans the visible
+     *  [start, start+viewLength) proportionally (with a minimum width).
+     *  Returns true when the user moved it. */
     bool ViewScrollbar(const char *id, int64_t &start, int64_t viewLength, int64_t total);
     bool InputStrAndEvaluateToInt(const char *label, std::string &value);    
 

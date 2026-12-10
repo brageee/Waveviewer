@@ -80,9 +80,8 @@ namespace gui
             expression_t expression;
             parser_t parser;
 
-            if (parser.compile(value,expression))
+            if (parser.compile(value,expression) && !std::isnan(dresult = expression.value())) // NaN (e.g. 0/0): keep the old value
             {
-                dresult= expression.value();
                 //std::cout << "Result was " << dresult << std::endl;
                 // 64-bit: sample indices go beyond 2^31 in large captures
                 const double limit = 9.0e18;

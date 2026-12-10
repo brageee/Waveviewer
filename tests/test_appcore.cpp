@@ -118,6 +118,7 @@ TEST_CASE("ExpandEnv")
     CHECK(ExpandEnv("/plain/path") == "/plain/path");
     CHECK(ExpandEnv("") == "");
     CHECK(ExpandEnv("$HOME") == HomeDir());
+    CHECK(ExpandEnv("$HOME/captures") == HomeDir() + "/captures");
     CHECK_FALSE(HomeDir().empty());
 }
 

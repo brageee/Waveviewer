@@ -18,7 +18,7 @@ namespace gui
     void TimeDomain::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {    
         numSamples = static_cast<int64_t>(src->Count());
-        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxTimeDomainSamples);
         isReal = src->RealSignal();        
         /*
         if(updatePeriodicYVals)
@@ -381,7 +381,7 @@ namespace gui
 
     void TimeDomain::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {
-        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);     
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxTimeDomainSamples);     
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
         if(currentSampleIndex+samplesPerRow > numSamples)
@@ -473,7 +473,7 @@ namespace gui
 
     void TimeDomain::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
     {
-        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);  
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxTimeDomainSamples);  
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
         if(currentSampleIndex+samplesPerRow > numSamples)
@@ -584,7 +584,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##tdsampleIndexStr",currentSampleIndexStr))
         {                
             currentSampleIndex = std::stoll(currentSampleIndexStr);
-            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxTimeDomainSamples);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;
@@ -604,7 +604,7 @@ namespace gui
         if(gui::InputStrAndEvaluateToInt("##tdsamplesPerRowStr",samplesPerRowStr))
         {    
             samplesPerRow = std::stoll(samplesPerRowStr);
-            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxTimeDomainSamples);
             //Check if we went out of bounds with out expression
             if(samplesPerRow<1)
                 samplesPerRow = 1;        

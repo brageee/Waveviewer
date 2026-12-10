@@ -62,6 +62,9 @@ namespace gui
             bool traceResize = true;
             vector<complex<float>> dataWindowCF;         
             vector<float> dataWindowF;     
+            // The time domain keeps ~64 bytes per sample (input plus six double
+            // traces), so its view is capped lower than the other plots: ~1 GiB.
+            static constexpr int64_t kMaxTimeDomainSamples = int64_t(1) << 24;
             void DecimateForDisplay();
             vd displayIndices;   
             vd dataReal;

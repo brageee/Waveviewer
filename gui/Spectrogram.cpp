@@ -213,23 +213,22 @@ namespace gui
         initYMinMax = false;               
         vf miniTemp(miniPowerWindow.begin()+miniPSDFFTSize/2,miniPowerWindow.end());
         miniPowerWindow = miniTemp;
-        int numFFTs = samplesPerRow/windowShift;
-        if(numFFTs < 1)
-            numFFTs = 1;
+        int64_t shift = windowShift;
+        const int numFFTs = NumFFTs(fftSize/2, shift);
         spectrogramFull.assign(static_cast<size_t>(numFFTs)*(fftSize/2), 0.0f);
         numFFTsFull = numFFTs;
-        //Setup windowing taps        
+        //Setup windowing taps
         std::vector<float> windowTaps(windowLength);
-        SetupWindow(windowType, windowLength, windowTaps); 
+        SetupWindow(windowType, windowLength, windowTaps);
         for (int i = 0; i < numFFTs; i++)
-        {            
-            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*windowShift, windowLength);
+        {
+            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*shift, windowLength);
             vcf samplesWindow(samples.get()->begin(), samples.get()->end());
             processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps, true);
-            int idx = 0;
+            size_t idx = 0;
             for (int j = 0; j < fftSize/2; j++)
-            {                
-                idx = (fftSize/2-1-j)*numFFTs+i;
+            {
+                idx = static_cast<size_t>(fftSize/2-1-j)*numFFTs+i;
                 spectrogramFull[idx] = powerWindow[fftSize/2+j];                    
             }            
         }
@@ -272,9 +271,8 @@ namespace gui
         } 
         initYMinMax = false;
         //Spectrogram
-        int numFFTs = samplesPerRow/windowShift;
-        if(numFFTs < 1)
-            numFFTs = 1;         
+        int64_t shift = windowShift;
+        const int numFFTs = NumFFTs(fftSize, shift);
         spectrogramFull.assign(static_cast<size_t>(numFFTs)*fftSize, 0.0f);
         numFFTsFull = numFFTs;
         //Setup windowing taps        
@@ -284,13 +282,13 @@ namespace gui
         //auto t1 = high_resolution_clock::now();
         for (int i = 0; i < numFFTs; i++)
         {            
-            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*windowShift, windowLength);
-            vcf samplesWindow(samples.get()->begin(), samples.get()->end());  
-            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);            
-            int idx = 0;
+            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*shift, windowLength);
+            vcf samplesWindow(samples.get()->begin(), samples.get()->end());
+            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);
+            size_t idx = 0;
             for (int j = 0; j < fftSize; j++)
-            {                
-                idx = (fftSize-1-j)*numFFTs+i;
+            {
+                idx = static_cast<size_t>(fftSize-1-j)*numFFTs+i;
                 spectrogramFull[idx] = powerWindow[j];                    
             }            
         }
@@ -472,6 +470,23 @@ namespace gui
         ImGui::EndChild();
     }
 
+
+    // Number of FFT columns for the current view. The full-resolution image is
+    // capped at kMaxSpectrogramCells floats: when the view is zoomed far out,
+    // the hop between FFTs (`shift`, in/out) is widened so the columns still
+    // span the whole view instead of allocating gigabytes.
+    int Spectrogram::NumFFTs(int rows, int64_t &shift) const
+    {
+        constexpr int64_t kMaxSpectrogramCells = int64_t(1) << 25; // 128 MiB of float
+        const int64_t maxFFTs = std::max<int64_t>(kMaxSpectrogramCells / std::max(rows, 1), 1);
+        shift = std::max<int64_t>(shift, 1);
+        int64_t n = samplesPerRow / shift;
+        if (n > maxFFTs) {
+            shift = (samplesPerRow + maxFFTs - 1) / maxFFTs;
+            n = samplesPerRow / shift;
+        }
+        return static_cast<int>(std::clamp<int64_t>(n, 1, maxFFTs));
+    }
 
     // Reduce the full-resolution image to at most samplesPerRowPlotMax
     // columns, keeping the strongest value of each bin of columns within
