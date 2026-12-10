@@ -1,40 +1,67 @@
 
-Waveviewer is a tool to analyze signals. Builds on Linux and Mac, mainly tested on Ubuntu.
+Waveviewer is a tool to analyze signals. It builds on Windows (MSYS2 UCRT64), Linux and macOS.
 
 <img src="gui/Images/screenshot1.png" alt="Power spectrum" width="600" height="300">
 
-## Installation and dependencies ##
+## Building ##
 
-Dependencies:
-- Liquid-dsp
-- FFTW
-- GLFW
-- OpenGl3
+Dependencies: GLFW, FFTW (single precision), OpenGL 3, liquid-dsp and CMake 3.21+.
+liquid-dsp and GLFW are downloaded and built automatically when they are not
+installed; the test framework (doctest) is always fetched. Clone with submodules:
 
-Install deps from apt:  
-sudo apt install cmake autoconf libglfw3-dev libfftw3-dev 
+    git clone --recurse-submodules https://github.com/brageee/Waveviewer
+    cd Waveviewer
 
-Install liquid-dsp:  
-git clone https://github.com/jgaeddert/liquid-dsp  
-cd liquid-dsp  
-./bootstrap  
-./configure 
-make  
-sudo make install  
+### Windows (MSYS2 UCRT64) ###
 
-Install Waveviewer:  
-git clone --recurse-submodules https://github.com/brageee/Waveviewer  
-cd Waveviewer  
-mkdir build  
-cd build  
-cmake ..  
-make  
+Install [MSYS2](https://www.msys2.org/), open the **UCRT64** shell and run:
 
-Run waveviewer  
-./waveviewer
+    pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,glfw,fftw}
+    cmake -S . -B build -G Ninja
+    cmake --build build
+    ./build/waveviewer.exe
+
+The executable is linked statically, so `build/waveviewer.exe` can be copied
+to and run on other Windows machines without MSYS2.
+
+### Linux ###
+
+    sudo apt install build-essential git cmake ninja-build pkg-config libglfw3-dev libfftw3-dev
+    cmake -S . -B build -G Ninja
+    cmake --build build
+    ./build/waveviewer [file]
+
+An installed liquid-dsp (`sudo make install` from its repository) is used if
+found; otherwise v1.8.4 is built as part of the project.
+
+### Options ###
+
+| Option | Default | |
+|---|---|---|
+| `WAVEVIEWER_BUILD_GUI` | ON | Build the application (OFF builds only the processing library and tests) |
+| `WAVEVIEWER_BUILD_TESTS` | ON | Build the unit tests |
+| `WAVEVIEWER_NATIVE_ARCH` | OFF | `-march=native` and SIMD in liquid-dsp; the binary may not run on other CPUs |
+| `WAVEVIEWER_STATIC_DEPS` | ON on Windows | Prefer static libraries |
+| `WAVEVIEWER_FETCH_DEPS` | ON | Download GLFW / liquid-dsp when they are not installed |
+
+### Tests ###
+
+    ctest --test-dir build --output-on-failure
+
+The tests cover file decoding for every sample format, the DSP helpers, the
+dialog parsers and settings, and that every processing block gives the same
+samples whichever part of the file is requested (scrolling must not change
+the result).
 
 ## Config ##
-A config file is created under build/waveviewer.ini . This is a work in progress. At the moment you can set whether or not the default path when running the program should update as you select a new input file (update to the directory of the input file).
+Settings are stored per user, in `%APPDATA%\waveviewer` on Windows and
+`$XDG_CONFIG_HOME/waveviewer` (usually `~/.config/waveviewer`) elsewhere:
+`waveviewer.ini` holds the default file-dialog path and whether it should
+follow the last opened file (`updatePath`); `imgui.ini` holds the window layout.
+
+The window only redraws while you interact with it, so it uses next to no CPU
+when idle. *View > Low-power idle* turns this off; *View > Show frame time*
+shows how long each frame takes.
 
 ## Usage ##
 
@@ -62,8 +89,10 @@ Many processing operations uses https://github.com/jgaeddert/liquid-dsp, the bes
 
 The concept of sample sources was inspired by https://github.com/miek/inspectrum. 
 
-The Spectrogram plot domain uses a Largest-Triangle-Three-Buckets algorithm for visual downsampling that I got from https://github.com/parkertomatoes/lttb-cpp.
+A Largest-Triangle-Three-Buckets downsampler is included from https://github.com/parkertomatoes/lttb-cpp.
 
 The OFDM equalizer contains a spline interpolator obtained from https://kluge.in-chemnitz.de/opensource/spline/.
 
 Some fields such as Sample index and Samples/Row can be evaluated (e.g. 10*2+5 = 25). I have used https://github.com/ArashPartow/exprtk expression evaluator.
+
+Tests use https://github.com/doctest/doctest.
