@@ -13,7 +13,40 @@ using namespace gui;
 
 static void glfw_error_callback(int error, const char *description)
 {
+
     fprintf(stderr, "GLFW Error %d: %s\n", error, description);
+}
+
+namespace
+{
+    double g_lastActivity = 0.0;
+    void OnCursorPos(GLFWwindow *, double, double) { gui::MarkActivity(); }
+    void OnMouseButton(GLFWwindow *, int, int, int) { gui::MarkActivity(); }
+    void OnScroll(GLFWwindow *, double, double) { gui::MarkActivity(); }
+    void OnKey(GLFWwindow *, int, int, int, int) { gui::MarkActivity(); }
+    void OnChar(GLFWwindow *, unsigned int) { gui::MarkActivity(); }
+    void OnFocus(GLFWwindow *, int) { gui::MarkActivity(); }
+    void OnCursorEnter(GLFWwindow *, int) { gui::MarkActivity(); }
+    void OnSize(GLFWwindow *, int, int) { gui::MarkActivity(); }
+    void OnRefresh(GLFWwindow *) { gui::MarkActivity(); }
+    void OnDrop(GLFWwindow *, int, const char **) { gui::MarkActivity(); }
+}
+
+void gui::MarkActivity() { g_lastActivity = glfwGetTime(); }
+double gui::LastActivity() { return g_lastActivity; }
+
+void gui::InstallActivityCallbacks(GLFWwindow *window)
+{
+    glfwSetCursorPosCallback(window, OnCursorPos);
+    glfwSetMouseButtonCallback(window, OnMouseButton);
+    glfwSetScrollCallback(window, OnScroll);
+    glfwSetKeyCallback(window, OnKey);
+    glfwSetCharCallback(window, OnChar);
+    glfwSetWindowFocusCallback(window, OnFocus);
+    glfwSetCursorEnterCallback(window, OnCursorEnter);
+    glfwSetWindowSizeCallback(window, OnSize);
+    glfwSetWindowRefreshCallback(window, OnRefresh);
+    glfwSetDropCallback(window, OnDrop);
 }
 
 ImVec2 MainGui::GetWindowSize() const
@@ -198,6 +231,7 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImPlot::CreateContext();
+    InstallActivityCallbacks(Window);
     ImGui_ImplGlfw_InitForOpenGL(Window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
@@ -271,6 +305,11 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
 
 MainGui::~MainGui()
 {
+    // Plot objects own GL textures: release them while the context exists.
+    td.reset();
+    psd.reset();
+    spectrogram.reset();
+    scatterplot.reset();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImPlot::DestroyContext();
@@ -281,18 +320,39 @@ MainGui::~MainGui()
 
 void MainGui::Render()
 {
-    chrono::system_clock::time_point now;
-    chrono::system_clock::time_point procTime;
-    // Main loop
+    MarkActivity();
     while (!glfwWindowShouldClose(Window))
     {
-        now = chrono::system_clock::now();
-        glfwPollEvents();
+        // Event-driven loop: render at full rate only while something is
+        // happening (input in the last kActiveSeconds, or a plot update was
+        // requested); otherwise sleep in glfwWaitEventsTimeout. Any input
+        // event wakes the loop immediately through the activity callbacks.
+        if (glfwGetWindowAttrib(Window, GLFW_ICONIFIED)) {
+            glfwWaitEvents();
+            continue;
+        }
+        const bool busy = !lowPowerIdle || pendingFrames > 0 ||
+                          glfwGetTime() - LastActivity() < kActiveSeconds;
+        if (busy) {
+            glfwPollEvents();
+        } else {
+            // Keep a text cursor blinking while typing; otherwise ~1 fps.
+            glfwWaitEventsTimeout(ImGui::GetIO().WantTextInput ? 0.5 : 1.0);
+        }
+        if (pendingFrames > 0)
+            pendingFrames--;
+
+        const double frameStart = glfwGetTime();
         // Start the Dear ImGui frame
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
         Update();
+        // A held widget (slider drag, open combo) keeps the loop awake even
+        // when the mouse is still.
+        if (ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+            ImGui::IsMouseDown(ImGuiMouseButton_Right))
+            MarkActivity();
         // Rendering
         ImGui::Render();
         int display_w, display_h;
@@ -301,13 +361,12 @@ void MainGui::Render()
         glClearColor(ClearColor.x, ClearColor.y, ClearColor.z, ClearColor.w);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        lastFrameMs = 1000.0 * (glfwGetTime() - frameStart); // CPU time, excluding vsync wait
+        // A slow frame (heavy processing) may have outlasted the activity
+        // window; draw a couple more so the layout settles.
+        if (lastFrameMs > 1000.0 * kActiveSeconds)
+            pendingFrames = 2;
         glfwSwapBuffers(Window);
-        procTime = chrono::system_clock::now();
-        chrono::duration<double, milli> delta = procTime-now;
-        //cout << "Millisec per update " << delta.count() << endl;
-        //double restTime = 100 - delta.count();
-        //if(restTime>0)
-        //    usleep(restTime*1000);
     }
 }
 
@@ -327,6 +386,14 @@ void MainGui::Update()
             ImGui::MenuItem("Close", NULL, &closeApp);
             ImGui::EndMenu();
         }
+        if(ImGui::BeginMenu("View"))
+        {
+            ImGui::MenuItem("Low-power idle", NULL, &lowPowerIdle);
+            ImGui::MenuItem("Show frame time", NULL, &showFrameTime);
+            ImGui::EndMenu();
+        }
+        if(showFrameTime)
+            ImGui::Text("  %.1f ms/frame (CPU)  %.0f fps", lastFrameMs, ImGui::GetIO().Framerate);
         ImGui::EndMenuBar();
     } 
     if(closeApp)

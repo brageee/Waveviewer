@@ -470,6 +470,7 @@ namespace gui
             prev = dataWindowF[i];
             displayIndices[i] = i+currentSampleIndex;                
         }  
+        DecimateForDisplay();
         axis.X.Min = currentSampleIndex;
         axis.X.Max = currentSampleIndex+samplesPerRow;          
         
@@ -570,6 +571,7 @@ namespace gui
             prev = dataWindowCF[i];
             displayIndices[i] = i+currentSampleIndex;                
         }  
+        DecimateForDisplay();
         axis.X.Min = currentSampleIndex;
         axis.X.Max = currentSampleIndex+samplesPerRow;
         
@@ -754,5 +756,44 @@ namespace gui
             markers.YmarkerTD1 = markers.yMarkerRangeMax/2;                    
         }           
         ImGui::EndChild();            
+    }
+
+    // Drawing millions of line segments every frame is slow and shows no more
+    // than a pixel can hold. Above kMaxDisplayPoints, keep the min and max of
+    // each bin (in the order they occur), so the envelope and spikes survive.
+    void TimeDomain::DecimateForDisplay()
+    {
+        const size_t n = displayIndices.size();
+        constexpr size_t kMaxDisplayPoints = 8192;
+        if (n <= kMaxDisplayPoints)
+            return;
+        const size_t bins = kMaxDisplayPoints / 2;
+        vd x(2 * bins);
+        for (size_t b = 0; b < bins; b++) {
+            const size_t b0 = b * n / bins;
+            const size_t b1 = std::max(b0 + 1, (b + 1) * n / bins);
+            x[2 * b] = displayIndices[b0];
+            x[2 * b + 1] = displayIndices[(b0 + b1) / 2];
+        }
+        auto reduce = [&](vd &data) {
+            if (data.size() != n)
+                return;
+            vd out(2 * bins);
+            for (size_t b = 0; b < bins; b++) {
+                const size_t b0 = b * n / bins;
+                const size_t b1 = std::max(b0 + 1, (b + 1) * n / bins);
+                auto mm = std::minmax_element(data.begin() + b0, data.begin() + b1);
+                const bool minFirst = mm.first <= mm.second;
+                out[2 * b] = minFirst ? *mm.first : *mm.second;
+                out[2 * b + 1] = minFirst ? *mm.second : *mm.first;
+            }
+            data.swap(out);
+        };
+        reduce(dataReal);
+        reduce(dataImag);
+        reduce(dataAM);
+        reduce(dataFM);
+        reduce(dataPhase);
+        displayIndices.swap(x);
     }
 }

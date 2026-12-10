@@ -1,5 +1,6 @@
 
 #include "Plot.h"
+#include <glad/glad.h>
 #include "imgui.h"
 #include "implot.h"
 #include <vector>
@@ -44,8 +45,18 @@ namespace gui
             std::string samplesPerRowStr = ""; // to facility math expressions
             std::string xPeriodStr = ""; // to facility math expressions
             std::string xReferenceStr = ""; // to facility math expressions
-            vf spectrogram;
-            std::vector<processing::utils::ExamplePoint> spectrogram2D;
+            void DownsampleColumns();
+            void UpdateTexture();
+
+            vf spectrogramFull;      // fftSize*realFactor rows x numFFTsFull columns, row-major, top row = highest frequency
+            int numFFTsFull = 0;
+            vf spectrogram;          // the same, reduced to samplesPerRowPlot columns (max per bin)
+            // The image is drawn as one GL texture: per-frame cost no longer depends on its size.
+            GLuint texture = 0;
+            int textureRows = 0, textureCols = 0;
+            bool textureDirty = true;
+            ImPlotColormap textureMap = -1;
+            double textureMin = 0, textureMax = 0;
             vf miniPowerWindow; 
             vector<int> fftSizesList;// = {64,128,256,512,1024,2048,4096,8192,16384};
             int fftSize = 256;    

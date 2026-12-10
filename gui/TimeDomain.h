@@ -62,6 +62,7 @@ namespace gui
             bool traceResize = true;
             vector<complex<float>> dataWindowCF;         
             vector<float> dataWindowF;     
+            void DecimateForDisplay();
             vd displayIndices;   
             vd dataReal;
             vd dataImag;

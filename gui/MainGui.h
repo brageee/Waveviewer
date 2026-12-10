@@ -40,7 +40,12 @@
 
 namespace gui
 {
-    
+    // Idle handling: input callbacks record the time of the last activity so
+    // the render loop can sleep when nothing is happening.
+    void MarkActivity();
+    double LastActivity();
+    void InstallActivityCallbacks(GLFWwindow *window);
+
     class MainGui
     {
         public:
@@ -110,6 +115,12 @@ namespace gui
             bool showError = false;
             std::string errorMsg = "";
             bool closeApp = false;
+            // Render loop
+            bool lowPowerIdle = true;      // sleep when idle (View menu)
+            bool showFrameTime = false;
+            double lastFrameMs = 0.0;
+            int pendingFrames = 3;         // frames to render regardless of input
+            static constexpr double kActiveSeconds = 0.3; // full-rate rendering after input
             bool reconfigureFile = false;
             bool parseFile = false;
             bool inputConfigured = true;
