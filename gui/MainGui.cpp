@@ -374,7 +374,7 @@ void MainGui::Update()
     //Parse file if opened new file
     if(parseFile && fileinfo.supportedFormat)
     {          
-        derivationType = INPUT;
+        derivationType = INPUT_SOURCE;
         deriveSignal = true;
     }
 
@@ -634,7 +634,7 @@ void MainGui::TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src
             {
                 deriveSignalSource = src;
                 derivationType = src->GetSourceType();
-                if(derivationType == INPUT)
+                if(derivationType == INPUT_SOURCE)
                 {
                     reconfigureFile = true;
                 } else if(derivationType == FREQSHIFT)
@@ -1000,7 +1000,7 @@ void MainGui::SaveSignal()
 
 void MainGui::DeriveSignal()
 {   
-    if(derivationType == INPUT)
+    if(derivationType == INPUT_SOURCE)
     {
         if(IsComplex(fileinfo.datatype))
         {                
@@ -1008,7 +1008,7 @@ void MainGui::DeriveSignal()
             inputSource->SetName("Input");
             inputSource->SetRate(fileinfo.sampleRate);         
             inputSource->SetReconfigure(true);
-            inputSource->SetSourceType(INPUT);
+            inputSource->SetSourceType(INPUT_SOURCE);
             size_t size = inputSource->OpenFile(fileinfo);
             currentSampleSource = inputSource;    
             rootSampleSource = inputSource;            
@@ -1020,7 +1020,7 @@ void MainGui::DeriveSignal()
             inputSource->SetRealSignal(true);
             inputSource->SetRate(fileinfo.sampleRate);   
             inputSource->SetReconfigure(true);
-            inputSource->SetSourceType(INPUT);             
+            inputSource->SetSourceType(INPUT_SOURCE);             
             size_t size = inputSource->OpenFile(fileinfo);
             currentSampleSource = inputSource;
             rootSampleSource = inputSource;     
@@ -1313,7 +1313,7 @@ void MainGui::DeriveSignal()
 
 void MainGui::ReconfigureSignal()
 {
-    if(derivationType == INPUT)
+    if(derivationType == INPUT_SOURCE)
     {
 
     }

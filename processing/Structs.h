@@ -28,7 +28,7 @@ struct Settings {
 };
 
 enum DerivationType {
-        INPUT,
+        INPUT_SOURCE, // not INPUT: clashes with the Win32 INPUT struct
         REAL,
         IMAG,
         AM,

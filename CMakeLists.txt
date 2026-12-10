@@ -1,143 +1,137 @@
-cmake_minimum_required(VERSION 3.11.0)
-project(waveviewer VERSION 0.1.0)
+cmake_minimum_required(VERSION 3.21)
+project(waveviewer VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
-#add_compile_options(-O3 -march=native)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-find_package(OpenGL REQUIRED)
-find_package(glfw3 REQUIRED)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+option(WAVEVIEWER_NATIVE_ARCH  "Optimize for the build machine (-march=native)" OFF)
+option(WAVEVIEWER_BUILD_TESTS  "Build unit tests" ON)
+option(WAVEVIEWER_BUILD_GUI    "Build the GUI application" ON)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake/Modules)
-find_package(FFTW REQUIRED)
-find_package(LIQUID REQUIRED)
+include(cmake/Dependencies.cmake)
 
-include_directories(
-    ${FFTW_INCLUDES}
-    ${LIQUID_INCLUDES}
-)
-
-
-# GUI code
-include_directories(gui/)
-
-# Processing and helpers code
-include_directories(processing/)
-
-# GLAD
-#include_directories(glad/include/)
-add_subdirectory(glad)
-
-#Fonts
-include_directories(common/)
-
-###############################################################################
-# IMGUI
-###############################################################################
-
-set(IMGUI_HEADERS
-    imgui/imconfig.h
-    imgui/imgui_internal.h
-    imgui/imgui.h
-    imgui/imstb_rectpack.h
-    imgui/imstb_textedit.h
-    imgui/imstb_truetype.h    
-    imgui/backends/imgui_impl_glfw.h
-    imgui/backends/imgui_impl_opengl3.h
-    imgui/backends/imgui_impl_opengl3_loader.h
-    imgui/misc/cpp/imgui_stdlib.h
-)
-
-set(IMGUI_SRC
-    imgui/imgui_demo.cpp
-    imgui/imgui_draw.cpp
-    imgui/imgui_tables.cpp
-    imgui/imgui_widgets.cpp
-    imgui/imgui.cpp
-    imgui/backends/imgui_impl_glfw.cpp
-    imgui/backends/imgui_impl_opengl3.cpp
-    imgui/misc/cpp/imgui_stdlib.cpp
-)
-
-
-
-add_library(imgui ${IMGUI_HEADERS} ${IMGUI_SRC})
+# Common compile settings for our own code
+add_library(waveviewer_options INTERFACE)
+target_compile_definitions(waveviewer_options INTERFACE _USE_MATH_DEFINES)
 if(MSVC)
-  target_compile_options(imgui PRIVATE /W4 /WX /arch:AVX2 /fp:fast)
-endif()
-if (WIN32)
-  target_link_libraries(imgui PUBLIC glfw glad OpenGL::GL imm32)
+    target_compile_options(waveviewer_options INTERFACE /W3 /permissive-)
 else()
-  target_link_libraries(imgui PUBLIC glfw glad OpenGL::GL dl)
+    target_compile_options(waveviewer_options INTERFACE -Wall)
+    if(WAVEVIEWER_NATIVE_ARCH)
+        target_compile_options(waveviewer_options INTERFACE -march=native)
+    endif()
 endif()
-target_compile_definitions(imgui PRIVATE IMGUI_DLL_EXPORT)
-
-include_directories(imgui/ imgui/examples imgui/examples/libs/gl3w imgui/backends imgui/misc/cpp)
-
-##########################################
-#imgui filebrowser
-#########################################
-include_directories(imgui-filebrowser/)
 
 ###############################################################################
-# IMPLOT
+# Core: signal processing, no GUI dependencies (unit-tested)
 ###############################################################################
-
-set(IMPLOT_HEADERS implot/implot.h implot/implot_internal.h)
-set(IMPLOT_SRC     implot/implot.cpp implot/implot_items.cpp) 
-
-add_library(implot ${IMPLOT_HEADERS} ${IMPLOT_SRC})
-target_link_libraries(implot PUBLIC imgui)
-target_compile_definitions(implot PUBLIC IMPLOT_DEBUG IMPLOT_DLL_EXPORT IMPLOT_BACKEND_ENABLE_OPENGL3 IMGUI_IMPL_OPENGL_LOADER_GLAD)
-set_property(TARGET implot PROPERTY CXX_STANDARD 11)
-if(MSVC)
-  target_compile_options(implot PRIVATE /W4 /WX /arch:AVX2 /fp:fast /permissive-) 
-else()
-  target_compile_options(implot PRIVATE -Wall -Wextra -pedantic -Werror -mavx2 -Ofast)
-endif()
-
-include_directories(implot/)
-
-# waveviewer
-list(APPEND project_sources
-  main.cpp
-  gui/MainGui.cpp
-  gui/PopupsAndModals.cpp
-  gui/TimeDomain.cpp
-  gui/PowerSpectrum.cpp
-  gui/Spectrogram.cpp
-  gui/Scatterplot.cpp
-  gui/Helpers.cpp
-  processing/Filter.cpp
-  processing/Transformations.cpp
-  processing/Windowing.cpp
-  processing/InputSource.cpp
-  processing/AbstractSampleSource.cpp
-  processing/SampleSource.cpp
-  processing/SampleProc.cpp
-  processing/RealDetect.cpp
-  processing/ImagDetect.cpp
-  processing/AMDetect.cpp
-  processing/FMDetect.cpp
-  processing/PhaseDetect.cpp
-  processing/FreqShift.cpp
-  processing/Resampler.cpp
-  processing/FilterProc.cpp
-  processing/DDC.cpp
-  processing/OFDMDemod.cpp
-  processing/Utils.cpp
-  processing/TakeSkip.cpp
-  gui/Fonts/FontAwesome5.cpp
-  gui/Fonts/FontAwesome5Brands.cpp
-  gui/Fonts/RobotoBold.cpp
-  gui/Fonts/RobotoItalic.cpp
-  gui/Fonts/RobotoMonoBold.cpp
-  gui/Fonts/RobotoMonoItalic.cpp
-  gui/Fonts/RobotoMonoRegular.cpp
-  gui/Fonts/RobotoRegular.cpp
-
+add_library(waveviewer_core STATIC
+    processing/Filter.cpp
+    processing/Transformations.cpp
+    processing/Windowing.cpp
+    processing/InputSource.cpp
+    processing/AbstractSampleSource.cpp
+    processing/SampleSource.cpp
+    processing/SampleProc.cpp
+    processing/RealDetect.cpp
+    processing/ImagDetect.cpp
+    processing/AMDetect.cpp
+    processing/FMDetect.cpp
+    processing/PhaseDetect.cpp
+    processing/FreqShift.cpp
+    processing/Resampler.cpp
+    processing/FilterProc.cpp
+    processing/DDC.cpp
+    processing/OFDMDemod.cpp
+    processing/Utils.cpp
+    processing/TakeSkip.cpp
 )
+target_include_directories(waveviewer_core PUBLIC processing)
+target_link_libraries(waveviewer_core
+    PUBLIC  liquid::liquid FFTW::fftw3f
+    PRIVATE waveviewer_options)
+target_compile_definitions(waveviewer_core PUBLIC _USE_MATH_DEFINES)
 
-add_executable(waveviewer ${project_sources} )
-target_link_libraries(waveviewer implot ${FFTW_LIBRARIES} ${LIQUID_LIBRARIES})
-target_compile_features(waveviewer PRIVATE cxx_std_17)
-    
+###############################################################################
+# GUI
+###############################################################################
+if(WAVEVIEWER_BUILD_GUI)
+    add_subdirectory(glad)
+
+    # Dear ImGui -------------------------------------------------------------
+    add_library(imgui STATIC
+        imgui/imgui.cpp
+        imgui/imgui_draw.cpp
+        imgui/imgui_tables.cpp
+        imgui/imgui_widgets.cpp
+        imgui/imgui_demo.cpp
+        imgui/backends/imgui_impl_glfw.cpp
+        imgui/backends/imgui_impl_opengl3.cpp
+        imgui/misc/cpp/imgui_stdlib.cpp
+    )
+    target_include_directories(imgui PUBLIC imgui imgui/backends imgui/misc/cpp)
+    target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
+    if(WIN32)
+        target_link_libraries(imgui PUBLIC imm32)
+    else()
+        target_link_libraries(imgui PUBLIC ${CMAKE_DL_LIBS})
+    endif()
+
+    # ImPlot -----------------------------------------------------------------
+    add_library(implot STATIC implot/implot.cpp implot/implot_items.cpp)
+    target_include_directories(implot PUBLIC implot)
+    target_link_libraries(implot PUBLIC imgui)
+
+    # imgui-filebrowser (header only) ---------------------------------------
+    add_library(imgui_filebrowser INTERFACE)
+    target_include_directories(imgui_filebrowser INTERFACE imgui-filebrowser)
+
+    # Application ------------------------------------------------------------
+    add_executable(waveviewer
+        main.cpp
+        gui/MainGui.cpp
+        gui/PopupsAndModals.cpp
+        gui/TimeDomain.cpp
+        gui/PowerSpectrum.cpp
+        gui/Spectrogram.cpp
+        gui/Scatterplot.cpp
+        gui/Helpers.cpp
+        gui/Fonts/FontAwesome5.cpp
+        gui/Fonts/FontAwesome5Brands.cpp
+        gui/Fonts/RobotoBold.cpp
+        gui/Fonts/RobotoItalic.cpp
+        gui/Fonts/RobotoMonoBold.cpp
+        gui/Fonts/RobotoMonoItalic.cpp
+        gui/Fonts/RobotoMonoRegular.cpp
+        gui/Fonts/RobotoRegular.cpp
+    )
+    target_include_directories(waveviewer PRIVATE gui)
+    target_link_libraries(waveviewer PRIVATE
+        waveviewer_core implot imgui_filebrowser glad waveviewer_options)
+
+    if(MINGW)
+        # Self-contained exe: no libstdc++/libgcc/winpthread DLLs needed.
+        target_link_options(waveviewer PRIVATE -static-libgcc -static-libstdc++ -static)
+    endif()
+
+    # The window icon is loaded relative to the executable.
+    add_custom_command(TARGET waveviewer POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_SOURCE_DIR}/gui/Images/scatter.png
+            $<TARGET_FILE_DIR:waveviewer>/scatter.png)
+endif()
+
+###############################################################################
+# Tests
+###############################################################################
+if(WAVEVIEWER_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

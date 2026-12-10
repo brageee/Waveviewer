@@ -10,7 +10,6 @@
 #include <string>
 #include <map>
 #include <chrono>
-#include <unistd.h>
 #include <memory>
 
 #include "Fonts/Fonts.h"
@@ -22,7 +21,6 @@
 #include "PowerSpectrum.h"
 #include "Spectrogram.h"
 #include "Scatterplot.h"
-#include "IO.h"
 #include "InputSource.h"
 #include "SampleSource.h"
 #include "AbstractSampleSource.h"

@@ -16,6 +16,23 @@
 
 namespace gui
 {
+    // Parse "YYYYmmdd_HHMMSS" (UTC) into a time_t. Portable replacement for
+    // strptime()+timegm(), which are not available on Windows.
+    inline bool parseUtcTimestamp(const std::string &ts, time_t &out)
+    {
+        std::tm tm{};
+        std::istringstream iss(ts);
+        iss >> std::get_time(&tm, "%Y%m%d_%H%M%S");
+        if (iss.fail())
+            return false;
+#ifdef _WIN32
+        out = _mkgmtime(&tm);
+#else
+        out = timegm(&tm);
+#endif
+        return out != static_cast<time_t>(-1);
+    }
+
     inline bool getKingFileMetadata(std::string filename, FileInfo &fm)
     {
         // Example filename: 20201231_235959_1.000000MSPS_123.000000MHz.fc32
@@ -46,12 +63,10 @@ namespace gui
                 // Convert time stamp from filename
                 std::string fileTs = sm[1].str() + "_" + sm[2].str(); // Combine year date and time into one string
 
-                struct tm fileTm;
-
-                if(strptime(fileTs.c_str(), "%Y%m%d_%H%M%S", &fileTm))
+                time_t fileTime;
+                if(parseUtcTimestamp(fileTs, fileTime))
                 {
-                    // Skipping timestamp
-                    fm.timestampStart = timegm(&fileTm);
+                    fm.timestampStart = fileTime;
                 }
                 else
                 {
