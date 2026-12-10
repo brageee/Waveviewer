@@ -43,7 +43,7 @@ namespace gui
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
         if (ImGui::BeginTable("##spectrogramlayout", 2, flags))
         {
-            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
+            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -130,8 +130,7 @@ namespace gui
             }   
             if(markers.xPeriodic)
             {
-                ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals);
+                ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
             }
             if(markers.displayYMarkers)
             {
@@ -305,7 +304,7 @@ namespace gui
 
     void Spectrogram::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
     {        
-        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetWindowContentRegionWidth() * 0.2f, -1));
+        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
         ImGui::Text("Start sample");        
         ImGui::SetNextItemWidth(180);                 

@@ -8,7 +8,7 @@ namespace gui
     void ShowError(bool &showError, string &errorMsg)
     {
         ImGui::OpenPopup("Error");
-        ImGui::SetNextWindowPos({0.5f*ImGui::GetWindowContentRegionWidth(), 0.5f*ImGui::GetWindowHeight()});
+        ImGui::SetNextWindowPos({0.5f*ImGui::GetContentRegionAvail().x, 0.5f*ImGui::GetWindowHeight()});
         ImGui::SetNextWindowSize(ImVec2(static_cast<float>(200), static_cast<float>(100)),ImGuiCond_FirstUseEver);
         if(ImGui::BeginPopupModal("Error"))
         {
@@ -296,7 +296,7 @@ namespace gui
     void ShowReconfigureWarning(bool &parse)
     {
         ImGui::OpenPopup("Reconfig warning");
-        ImGui::SetNextWindowPos({0.5f*ImGui::GetWindowContentRegionWidth(), 0.5f*ImGui::GetWindowHeight()});
+        ImGui::SetNextWindowPos({0.5f*ImGui::GetContentRegionAvail().x, 0.5f*ImGui::GetWindowHeight()});
         ImGui::SetNextWindowSize(ImVec2(static_cast<float>(200), static_cast<float>(100)),ImGuiCond_FirstUseEver);
         if(ImGui::BeginPopupModal("Reconfig warning"))
         {
@@ -319,7 +319,7 @@ namespace gui
 void ShowFrequencyShiftMeny(FrequencyShiftStruct &s)
 {
     ImGui::OpenPopup("Frequency shift");
-    ImGui::SetNextWindowPos({0.5f*ImGui::GetWindowContentRegionWidth(), 0.5f*ImGui::GetWindowHeight()});
+    ImGui::SetNextWindowPos({0.5f*ImGui::GetContentRegionAvail().x, 0.5f*ImGui::GetWindowHeight()});
     ImGui::SetNextWindowSize(ImVec2(static_cast<float>(200), static_cast<float>(100)));
     if(ImGui::BeginPopupModal("Frequency shift"))
     {

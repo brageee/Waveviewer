@@ -25,7 +25,7 @@ namespace gui
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
         if (ImGui::BeginTable("##scatterlayout", 2, flags))
         {
-            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
+            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -73,12 +73,12 @@ namespace gui
             {
                 //Set line style
                 ImVec4 color = ImVec4(0.409f, 0.510f, 0.835f, 1.000f);
-                ImPlot::SetNextMarkerStyle(ImPlotMarker_Circle, pointSizeDouble, color, IMPLOT_AUTO, color);
+                const ImPlotSpec markerSpec = ImPlotSpec(ImPlotProp_Marker, ImPlotMarker_Circle, ImPlotProp_MarkerSize, static_cast<float>(pointSizeDouble), ImPlotProp_MarkerFillColor, color, ImPlotProp_MarkerLineColor, color);
                 if (ImPlot::BeginPlot(("##scatterplot" + std::to_string(i)).c_str())) {
                     if(scale) 
                         ImPlot::SetupAxesLimits(xMin,xMax,yMin,yMax, ImPlotCond_Always);                      
-                    if(showSubplotIndex) ImPlot::PlotScatter(std::to_string(i).c_str(), samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
-                    else ImPlot::PlotScatter("##scatter", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
+                    if(showSubplotIndex) ImPlot::PlotScatter(std::to_string(i).c_str(), samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size(), markerSpec);
+                    else ImPlot::PlotScatter("##scatter", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size(), markerSpec);
                     ImPlot::EndPlot();
                 }
             }
@@ -184,7 +184,7 @@ namespace gui
 
     void Scatterplot::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetWindowContentRegionWidth() * 0.2f, -1));
+        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
         ImGui::Text("Start sample");      
         ImGui::SetNextItemWidth(180);                           

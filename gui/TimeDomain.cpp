@@ -35,7 +35,7 @@ namespace gui
         static ImGuiTableFlags flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
         if (ImGui::BeginTable("##tdlayout", 2, flags))
         {
-            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
+            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);            
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -117,8 +117,7 @@ namespace gui
                     }
                     if(markers.xPeriodic)
                     {
-                        ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                        ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals);
+                        ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
                     if(markers.displayYMarkers && markers.controlTrace==0)
                     {
@@ -127,8 +126,7 @@ namespace gui
                         ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }                       
-                    ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);                                
-                    ImPlot::PlotLine("##real", displayIndices.data(), dataReal.data(), static_cast<int>(std::min(displayIndices.size(), dataReal.size())));                                        
+                    ImPlot::PlotLine("##real", displayIndices.data(), dataReal.data(), static_cast<int>(std::min(displayIndices.size(), dataReal.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));                                        
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -171,8 +169,7 @@ namespace gui
                     }
                     if(markers.xPeriodic)
                     {
-                        ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                        ImPlot::PlotInfLines("##iv", periodicXVals.data(), numPeriodicXVals);
+                        ImPlot::PlotInfLines("##iv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
                     if(markers.displayYMarkers && markers.controlTrace==1)
                     {
@@ -181,8 +178,7 @@ namespace gui
                         ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }                      
-                    ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);  
-                    ImPlot::PlotLine("##imag", displayIndices.data(), dataImag.data(), static_cast<int>(std::min(displayIndices.size(), dataImag.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+                    ImPlot::PlotLine("##imag", displayIndices.data(), dataImag.data(), static_cast<int>(std::min(displayIndices.size(), dataImag.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -226,8 +222,7 @@ namespace gui
                     }
                     if(markers.xPeriodic)
                     {
-                        ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                        ImPlot::PlotInfLines("##av", periodicXVals.data(), numPeriodicXVals);
+                        ImPlot::PlotInfLines("##av", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
                     if(markers.displayYMarkers && markers.controlTrace==2)
                     {
@@ -236,8 +231,7 @@ namespace gui
                         ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }       
-                    ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);     
-                    ImPlot::PlotLine("##am", displayIndices.data(), dataAM.data(), static_cast<int>(std::min(displayIndices.size(), dataAM.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                                            
+                    ImPlot::PlotLine("##am", displayIndices.data(), dataAM.data(), static_cast<int>(std::min(displayIndices.size(), dataAM.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                                            
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -281,8 +275,7 @@ namespace gui
                     }
                     if(markers.xPeriodic)
                     {
-                        ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                        ImPlot::PlotInfLines("##av", periodicXVals.data(), numPeriodicXVals);
+                        ImPlot::PlotInfLines("##av", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
                     if(markers.displayYMarkers && markers.controlTrace==3)
                     {
@@ -291,8 +284,7 @@ namespace gui
                         ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }        
-                    ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);            
-                    ImPlot::PlotLine("##fm", displayIndices.data(), dataFM.data(), static_cast<int>(std::min(displayIndices.size(), dataFM.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+                    ImPlot::PlotLine("##fm", displayIndices.data(), dataFM.data(), static_cast<int>(std::min(displayIndices.size(), dataFM.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -337,8 +329,7 @@ namespace gui
                     }
                     if(markers.xPeriodic)
                     {
-                        ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                        ImPlot::PlotInfLines("##av", periodicXVals.data(), numPeriodicXVals);
+                        ImPlot::PlotInfLines("##av", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
                     if(markers.displayYMarkers && markers.controlTrace==4)
                     {
@@ -347,8 +338,7 @@ namespace gui
                         ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }                
-                    ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);  
-                    ImPlot::PlotLine("##phase", displayIndices.data(), dataPhase.data(), static_cast<int>(std::min(displayIndices.size(), dataPhase.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+                    ImPlot::PlotLine("##phase", displayIndices.data(), dataPhase.data(), static_cast<int>(std::min(displayIndices.size(), dataPhase.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();   
                     if(axis.X.Max>numSamples)
@@ -580,7 +570,7 @@ namespace gui
     void TimeDomain::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         //Setup controls
-        ImGui::BeginChild("ConotrolChild");//, ImVec2(ImGui::GetWindowContentRegionWidth() * 0.2f, -1));        
+        ImGui::BeginChild("ConotrolChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));        
         ImGui::Text("Start sample");      
         ImGui::SetNextItemWidth(180);                 
         //if(ImGui::InputInt("##startsample", &currentSampleIndex))

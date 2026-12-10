@@ -76,12 +76,13 @@ if(WAVEVIEWER_BUILD_GUI)
         imgui/imgui_draw.cpp
         imgui/imgui_tables.cpp
         imgui/imgui_widgets.cpp
-        imgui/imgui_demo.cpp
         imgui/backends/imgui_impl_glfw.cpp
         imgui/backends/imgui_impl_opengl3.cpp
         imgui/misc/cpp/imgui_stdlib.cpp
     )
     target_include_directories(imgui PUBLIC imgui imgui/backends imgui/misc/cpp)
+    # Catch uses of APIs imgui has deprecated, so the next upgrade is not a surprise
+    target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
     target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
     if(WIN32)
         target_link_libraries(imgui PUBLIC imm32)

@@ -113,9 +113,9 @@ void MainGui::StyeColorsApp()
     colors[ImGuiCol_ResizeGripActive] = active;
     colors[ImGuiCol_Tab] = ImVec4(1.00f, 1.00f, 1.00f, 0.02f);
     colors[ImGuiCol_TabHovered] = accent_light;
-    colors[ImGuiCol_TabActive] = accent_dark;
-    colors[ImGuiCol_TabUnfocused] = ImVec4(0.24f, 0.23f, 0.29f, 1.00f);
-    colors[ImGuiCol_TabUnfocusedActive] = active;
+    colors[ImGuiCol_TabSelected] = accent_dark;
+    colors[ImGuiCol_TabDimmed] = ImVec4(0.24f, 0.23f, 0.29f, 1.00f);
+    colors[ImGuiCol_TabDimmedSelected] = active;
     colors[ImGuiCol_PlotLines] = accent_light;
     colors[ImGuiCol_PlotLinesHovered] = active;
     colors[ImGuiCol_PlotHistogram] = accent_light;
@@ -127,7 +127,7 @@ void MainGui::StyeColorsApp()
     colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.00f, 1.00f, 1.00f, 0.02f);
     colors[ImGuiCol_TextSelectedBg] = accent_light;
     colors[ImGuiCol_DragDropTarget] = attention;
-    colors[ImGuiCol_NavHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
+    colors[ImGuiCol_NavCursor] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
     colors[ImGuiCol_NavWindowingHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
     colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.20f);
     colors[ImGuiCol_ModalWindowDimBg] = ImVec4(1.00f, 0.98f, 0.95f, 0.73f);
@@ -144,7 +144,6 @@ void MainGui::StyeColorsApp()
     pcolors[ImPlotCol_Selection] = attention;
     pcolors[ImPlotCol_Crosshairs] = colors[ImGuiCol_Text];
 
-    ImPlot::GetStyle().DigitalBitHeight = 20;
 
     auto &pstyle = ImPlot::GetStyle();
     pstyle.PlotPadding = pstyle.LegendPadding = {12, 12};
@@ -512,10 +511,10 @@ void MainGui::Update()
     if (ImGui::BeginTable("Upper", 2, flags2))
     {
         ImGui::TableSetupColumn("Tree", ImGuiTableColumnFlags_NoHide);
-        ImGui::TableSetupColumn("Markers", ImGuiTableColumnFlags_WidthFixed,  ImGui::GetWindowContentRegionWidth()* 0.7f);
+        ImGui::TableSetupColumn("Markers", ImGuiTableColumnFlags_WidthFixed,  ImGui::GetContentRegionAvail().x* 0.7f);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        //ImGui::BeginChild("fileinfo", ImVec2(ImGui::GetWindowContentRegionWidth() * 0.3f, ImGui::GetWindowHeight()*0.15f));
+        //ImGui::BeginChild("fileinfo", ImVec2(ImGui::GetContentRegionAvail().x * 0.3f, ImGui::GetWindowHeight()*0.15f));
         ImGui::Text("%s", fileinfo.filename.data());                        
         if(showTree && rootSampleSource != nullptr)
         {
@@ -819,7 +818,7 @@ void MainGui::ShowMarkerTable()
         if(markers.displayYMarkers) ImGui::TableSetupColumn("Ymarker", ImGuiTableColumnFlags_WidthFixed, TEXT_BASE_WIDTH * 80.0f);
         ImGui::TableNextColumn();
         //ImGui::TableNextRow();
-        //ImGui::BeginChild("Markertable",ImVec2(ImGui::GetWindowContentRegionWidth() * 0.3f, ImGui::GetWindowHeight()*0.15f));        
+        //ImGui::BeginChild("Markertable",ImVec2(ImGui::GetContentRegionAvail().x * 0.3f, ImGui::GetWindowHeight()*0.15f));        
         ImGuiTableFlags markertableflags = ImGuiTableFlags_Borders;// | ImGuiTableFlags_RowBg;
         if(markers.displayXMarkers)
         {

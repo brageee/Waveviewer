@@ -30,7 +30,7 @@ namespace gui
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
         if (ImGui::BeginTable("##psdlayout", 2, flags))
         {
-            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
+            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -108,8 +108,7 @@ namespace gui
             }   
             if(markers.xPeriodic)
             {
-                ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals);
+                ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
             }
             if(markers.displayYMarkers)
             {
@@ -118,8 +117,7 @@ namespace gui
                 ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                 ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
             }                  
-            ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);     
-            ImPlot::PlotLine("##psd", binIndices.data(), powerWindow.data(), static_cast<int>(std::min(binIndices.size(), powerWindow.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+            ImPlot::PlotLine("##psd", binIndices.data(), powerWindow.data(), static_cast<int>(std::min(binIndices.size(), powerWindow.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
             axis = ImPlot::GetPlotLimits();                                
             ImPlot::EndPlot();
         }         
@@ -319,7 +317,7 @@ namespace gui
 
     void PowerSpectrum::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetWindowContentRegionWidth() * 0.2f, -1));
+        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
         ImGui::Text("Start sample");   
         ImGui::SetNextItemWidth(180);                              
@@ -379,7 +377,7 @@ namespace gui
         ImGui::SameLine();
         ImGui::BeginDisabled(!upsampleBool);
         int prevUpsampleInt = upsampleInt;
-        ImGui::SetNextItemWidth(ImGui::GetWindowContentRegionWidth()*0.4f);        
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x*0.4f);        
         ImGui::InputInt("##upsampleInt", &upsampleInt);
         if(prevUpsampleInt != upsampleInt)
         {
@@ -393,7 +391,7 @@ namespace gui
         ImGui::SameLine();
         ImGui::BeginDisabled(!windowBool);
         int prevWindowLength = windowLength;
-        ImGui::SetNextItemWidth(ImGui::GetWindowContentRegionWidth()*0.4f);
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x*0.4f);
         ImGui::InputInt("##winlen", &windowLength);
         if(prevWindowLength != windowLength)
             updatePlots = true;
