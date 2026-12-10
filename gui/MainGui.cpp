@@ -1,4 +1,5 @@
 #include "MainGui.h"
+#include "AppIcon.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -184,10 +185,14 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
     //GLFWimage images[2];
     //images[0] = load_icon("my_icon.png");
     //images[1] = load_icon("my_icon_small.png");
-    GLFWimage images[1]; 
-    images[0].pixels = stbi_load("../gui/Images/scatter.png", &images[0].width, &images[0].height, 0, 4); //rgba channels 
-    glfwSetWindowIcon(Window, 1, images); 
-    stbi_image_free(images[0].pixels);
+    GLFWimage images[1] = {};
+    images[0].pixels = stbi_load_from_memory(kAppIconPng, static_cast<int>(kAppIconPng_size),
+                                             &images[0].width, &images[0].height, nullptr, 4); // rgba
+    if (images[0].pixels != nullptr)
+    {
+        glfwSetWindowIcon(Window, 1, images);
+        stbi_image_free(images[0].pixels);
+    }
 
     // Setup Dear ImGui context
     IMGUI_CHECKVERSION();
@@ -209,6 +214,9 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
     }
 
     ImGuiIO &io = ImGui::GetIO();
+    settingsFile = ConfigDir() + "/waveviewer.ini";
+    imguiIniFile = ConfigDir() + "/imgui.ini";
+    io.IniFilename = imguiIniFile.c_str();
 
     //io.DeltaTime = 10;
 
@@ -322,7 +330,7 @@ void MainGui::Update()
         ImGui::EndMenuBar();
     } 
     if(closeApp)
-        exit(1);
+        glfwSetWindowShouldClose(Window, GLFW_TRUE);
 
     if(loadSettings)
     {
@@ -442,7 +450,7 @@ void MainGui::Update()
         ImGui::TableNextColumn();
         //ImGui::BeginChild("fileinfo", ImVec2(ImGui::GetWindowContentRegionWidth() * 0.3f, ImGui::GetWindowHeight()*0.15f));
         ImGui::Text("%s", fileinfo.filename.data());                        
-        if(showTree)
+        if(showTree && rootSampleSource != nullptr)
         {
             //static ImGuiTableFlags flags = ImGuiTableFlags_BordersV | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoBordersInBody;
             static ImGuiTableFlags flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoBordersInBody;
@@ -459,7 +467,7 @@ void MainGui::Update()
         }
         //ImGui::Text("FPS: %.2f", ImGui::GetIO().Framerate);        
         ImGui::TableNextColumn();
-        if(markers.displayXMarkers || markers.displayYMarkers) ShowMarkerTable();
+        if((markers.displayXMarkers || markers.displayYMarkers) && currentSampleSource != nullptr) ShowMarkerTable();
         ImGui::EndTable();
     }
     
@@ -663,6 +671,7 @@ void MainGui::TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src
         }
         if(ImGui::MenuItem("Delete signal"))
         {
+            deleteTarget = src;
             showDeletePlotWindow = true;
             showPopup = true;
         }
@@ -672,6 +681,7 @@ void MainGui::TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src
 
 void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
 {
+    ImGui::PushID(static_cast<int>(src->GetID()));
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     if(src->subscriberCount()>0)
@@ -687,7 +697,7 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
             if (ImGui::Selectable(_s.c_str()))//, currentSampleSource->GetID() == src->GetID()))//, ImGuiSelectableFlags_AllowDoubleClick))
             {
                 //std::cout << "Current sample source: " << src->GetName() << src->GetID() << std::endl;
-                if(currentSampleSource->GetID() != src->GetID())
+                if(currentSampleSource == nullptr || currentSampleSource->GetID() != src->GetID())
                     updatePlots = true;
                 currentSampleSource = src;
                 
@@ -713,7 +723,7 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
         if (ImGui::Selectable(_s.c_str()))//, currentSampleSource->GetID() == src->GetID()))//, ImGuiSelectableFlags_AllowDoubleClick))
         {
             //std::cout << "Current sample source: " << src->GetName() << src->GetID() << std::endl;
-            if(currentSampleSource->GetID() != src->GetID())
+            if(currentSampleSource == nullptr || currentSampleSource->GetID() != src->GetID())
                 updatePlots = true;
             currentSampleSource = src;
         } 
@@ -726,6 +736,7 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(std::to_string(src->Count()).c_str());
     }    
+    ImGui::PopID();
 }
 
 void MainGui::ShowMarkerTable()
@@ -1477,11 +1488,12 @@ void MainGui::HandlePopups()
         if(ImGui::BeginPopupModal("Delete plot"))
         {                
             ImGui::Text("Are you sure you want to delete");
-            ImGui::Text("%s", currentSampleSource->GetName().c_str());                           
+            ImGui::Text("%s", deleteTarget ? deleteTarget->GetName().c_str() : "");                           
             if (ImGui::Button("OK"))
             {               
                 //Delete all children, childrens children etc
-                DeleteSource(currentSampleSource);                
+                if(deleteTarget) DeleteSource(deleteTarget);
+                deleteTarget = nullptr;                
                 showDeletePlotWindow = false;                
                 ImGui::CloseCurrentPopup();                                
             }
@@ -1500,62 +1512,68 @@ void MainGui::HandlePopups()
 
 void MainGui::DeleteSource(std::shared_ptr<AbstractSampleSource> src)
 {
-    DeleteChildren(src);
-       
+    if(src == nullptr)
+        return;
+    const bool currentInSubtree = IsInSubtree(src, currentSampleSource);
+    const bool deriveInSubtree = IsInSubtree(src, deriveSignalSource);
     if(src == rootSampleSource)
     {
-        //Has no parent
-        src->~AbstractSampleSource();
+        // Dropping the root shared_ptr releases the whole tree. (It used to call
+        // the destructor explicitly, which then ran a second time: double free.)
+        rootSampleSource.reset();
         currentSampleSource = nullptr;
-        showTree = false;        
+        deriveSignalSource = nullptr;
+        showTree = false;
     } else
     {
-        //Find parent
         auto parent = FindParent(src);
-        parent->unsubscribe(src); //This also invokes destructor of src    
-        currentSampleSource = parent;
-    }   
+        if(parent == nullptr)
+            return;
+        parent->unsubscribe(src); // releases src and everything derived from it
+        if(currentInSubtree)
+            currentSampleSource = parent;
+        if(deriveInSubtree)
+            deriveSignalSource = nullptr;
+    }
+    updatePlots = true;
 }
 
-void MainGui::DeleteChildren(std::shared_ptr<AbstractSampleSource> src)
+bool MainGui::IsInSubtree(std::shared_ptr<AbstractSampleSource> root, std::shared_ptr<AbstractSampleSource> node)
 {
-    if(src->subscriberCount()>0)
-    {
-        for(auto itr : src->GetSubscribers())
-        {
-            if(itr->subscriberCount()>0)
-                DeleteSource(itr);
-            else  
-            {
-                src->unsubscribe(itr);                
-            }                  
-        }            
-    }
+    if(root == nullptr || node == nullptr)
+        return false;
+    if(root == node)
+        return true;
+    for(auto &child : root->GetSubscribers())
+        if(IsInSubtree(child, node))
+            return true;
+    return false;
 }
 
 std::shared_ptr<AbstractSampleSource> MainGui::FindParent(std::shared_ptr<AbstractSampleSource> child)
 {
+    if(rootSampleSource == nullptr)
+        return nullptr;
     return FindParentFromSrc(rootSampleSource, child);
 }
 
 std::shared_ptr<AbstractSampleSource> MainGui::FindParentFromSrc(std::shared_ptr<AbstractSampleSource> src1,std::shared_ptr<AbstractSampleSource> src2)
-{    
-
+{
     if(MatchSources(src1, src2))
         return src1;
-    else  
-    {  
-        for (auto itr : src1->GetSubscribers())
-        {
-            return FindParentFromSrc(itr, src2);
-        }
+    // Search every branch (it used to give up after the first child).
+    for (auto &itr : src1->GetSubscribers())
+    {
+        auto found = FindParentFromSrc(itr, src2);
+        if(found != nullptr)
+            return found;
     }
     return nullptr;
 }
 
 bool MainGui::MatchSources(std::shared_ptr<AbstractSampleSource> src1, std::shared_ptr<AbstractSampleSource> src2)
-{    
-    for(auto itr : src1->GetSubscribers())
+{
+    for(auto &itr : src1->GetSubscribers())
         if(itr == src2)
             return true;
     return false;

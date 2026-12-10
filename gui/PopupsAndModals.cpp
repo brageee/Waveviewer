@@ -1,3 +1,4 @@
+#include <algorithm>
 
 #include "PopupsAndModals.h"
 
@@ -82,115 +83,73 @@ namespace gui
 
     void ShowFilterMenu(FilterVars &vars, bool &show, bool &configured)
     {
-        ImGui::OpenPopup("Filter");      
+        // Last tap-parsing error, shown inline until the dialog is closed
+        static std::string parseError;
+        ImGui::OpenPopup("Filter");
         ImVec2 center = ImGui::GetMainViewport()->GetCenter();
-        ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));    
+        ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
         if(ImGui::BeginPopupModal("Filter"))
         {
             ImGui::Text("Filter signal");
             ImGui::RadioButton("BW range", &vars.filterType, 0);
-            if(vars.filterType != 0)    ImGui::BeginDisabled();            
+            if(vars.filterType != 0)    ImGui::BeginDisabled();
             ImGui::Text("Center freq:"); ImGui::SameLine();
-            ImGui::InputDouble("##center", &vars.centerFreq);          
-            ImGui::Text("Pass bandwidth"); ImGui::SameLine();              
-            ImGui::InputDouble("##cutoff", &vars.cutoff);  
-            ImGui::Text("Stop-band attenuation [dB]"); ImGui::SameLine();              
-            ImGui::InputDouble("##att", &vars.attenuation); 
+            ImGui::InputDouble("##center", &vars.centerFreq);
+            ImGui::Text("Pass bandwidth"); ImGui::SameLine();
+            ImGui::InputDouble("##cutoff", &vars.cutoff);
+            ImGui::Text("Stop-band attenuation [dB]"); ImGui::SameLine();
+            ImGui::InputDouble("##att", &vars.attenuation);
             if(vars.filterType != 0)    ImGui::EndDisabled();
 
             ImGui::RadioButton("Real taps", &vars.filterType, 1);
             if(vars.filterType != 1)    ImGui::BeginDisabled();
-            ImGui::Checkbox("Flip taps", &vars.flipTapsReal);
-            ImGui::Text("Taps:");    
+            ImGui::Checkbox("Flip taps##real", &vars.flipTapsReal);
+            ImGui::Text("Taps:");
             ImGui::SameLine();
-            ImGui::InputText("##realtaps", vars.realTapsChar, 10000); 
+            ImGui::InputText("##realtaps", vars.realTapsChar, sizeof(vars.realTapsChar));
             if(vars.filterType != 1)    ImGui::EndDisabled();
 
             ImGui::RadioButton("Complex taps", &vars.filterType, 2);
             if(vars.filterType != 2)    ImGui::BeginDisabled();
-            ImGui::Checkbox("Flip taps", &vars.flipTapsImag);
-            ImGui::Text("Taps:");    
+            ImGui::Checkbox("Flip taps##complex", &vars.flipTapsImag);
+            ImGui::Text("Taps (e.g. 0.5+0.1j, -0.2j):");
             ImGui::SameLine();
-            ImGui::InputText("##complextaps", vars.complexTapsChar, 10000);             
+            ImGui::InputText("##complextaps", vars.complexTapsChar, sizeof(vars.complexTapsChar));
             if(vars.filterType != 2)    ImGui::EndDisabled();
-            //ImGui::Text("Output rate"); ImGui::SameLine();              
-            //ImGui::InputDouble("##rate", outputRate);          
+
+            if(!parseError.empty())
+                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", parseError.c_str());
+
             if (ImGui::Button("OK"))
-            {                            
-                show = false;
-                configured = true;
-                double tmp = vars.cutoff;
-                vars.cutoff = tmp/2.0f; //this is how it is passed to FilterProc
+            {
+                // vars.cutoff stays the pass bandwidth the user typed; FilterProc
+                // converts it. (It used to be halved here, again on every reopen.)
+                bool ok = true;
                 if(vars.filterType == 1)
+                    ok = ParseRealList(vars.realTapsChar, vars.realTaps, parseError);
+                else if(vars.filterType == 2)
+                    ok = ParseComplexList(vars.complexTapsChar, vars.complexTaps, parseError);
+                if(ok)
                 {
-                    std::istringstream ss(vars.realTapsChar);
-                    vars.realTaps.clear();                    
-                    std::string token;
-                    while(std::getline(ss, token, ','))
-                    {
-                        vars.realTaps.push_back(std::stof(token));
-                    }                         
-                    if(vars.realTaps.size() == 0)               
-                    {
-                        //todo fix pupop for no taps
-                        configured = false;                        
-                    } else
-                    {
-                        if(vars.flipTapsReal)
-                        {
-                            int numTaps = vars.realTaps.size();
-                            std::vector<float> flipped(numTaps);
-                            for (size_t i = 0; i < numTaps; i++)
-                            {
-                                flipped[i] = vars.realTaps[numTaps-1-i];
-                            }
-                            vars.realTaps = flipped;
-                        }
-                    }
-                } else if (vars.filterType == 2)
-                {
-                    std::istringstream ss(vars.complexTapsChar);
-                    vars.complexTaps.clear();                    
-                    std::string token;
-                    std::complex<float> t;
-                    while(std::getline(ss, token, ','))
-                    {
-                        std::istringstream sss(token);
-                        std::string real,imag;
-                        std::getline(sss, real, '+');
-                        std::getline(sss, imag, '+');
-                        t = std::complex<float>(std::stof(real), std::stof(imag));
-                        vars.complexTaps.push_back(t);
-                    }
-                    if(vars.complexTaps.size() == 0)               
-                    {
-                        //todo fix pupop for no taps
-                        configured = false;                        
-                    } else
-                    {
-                        if(vars.flipTapsImag)
-                        {
-                            int numTaps = vars.complexTaps.size();
-                            std::vector<std::complex<float>> flipped(numTaps);
-                            for (size_t i = 0; i < numTaps; i++)
-                            {
-                                flipped[i] = vars.complexTaps[numTaps-1-i];
-                            }
-                            vars.complexTaps = flipped;
-                        }
-                    }
-                }                
-                ImGui::CloseCurrentPopup();                                
+                    if(vars.filterType == 1 && vars.flipTapsReal)
+                        std::reverse(vars.realTaps.begin(), vars.realTaps.end());
+                    if(vars.filterType == 2 && vars.flipTapsImag)
+                        std::reverse(vars.complexTaps.begin(), vars.complexTaps.end());
+                    parseError.clear();
+                    show = false;
+                    configured = true;
+                    ImGui::CloseCurrentPopup();
+                }
             }
             ImGui::SameLine();
             if (ImGui::Button("Cancel"))
-            {        
-                //shift = 0.0f;
+            {
+                parseError.clear();
                 configured = false;
                 show = false;
-                ImGui::CloseCurrentPopup();                                
+                ImGui::CloseCurrentPopup();
             }
-            ImGui::EndPopup();   
+            ImGui::EndPopup();
         }
     }
 
@@ -274,15 +233,12 @@ namespace gui
             {                            
                 show = false;
                 configured = true;
-                std::stringstream ss(vars.pilotsChar);
-                vars.pilotCarrierIndices.clear();
-                for (int i; ss >> i;) {
-                    vars.pilotCarrierIndices.push_back(i);    
-                    if (ss.peek() == ',')
-                        ss.ignore();
+                std::string err;
+                if(!ParseIntList(vars.pilotsChar, vars.pilotCarrierIndices, err))
+                {
+                    std::cerr << "Pilot carriers: " << err << std::endl;
+                    vars.pilotCarrierIndices.clear();
                 }
-                for (size_t i = 0; i < vars.pilotCarrierIndices.size(); i++)                                
-                    std::cout << vars.pilotCarrierIndices[i] << std::endl;
                 //cout << "Shift var: " << shift << endl;
                 ImGui::CloseCurrentPopup();                                
             }
@@ -314,13 +270,12 @@ namespace gui
                 ImGui::EndDisabled();                   
             if (ImGui::Button("OK"))
             {                 
-                std::stringstream tmp(vars.chr);
-                vars.str = tmp.str();
-                bool b = ParseTakeSkipString(vars);
-                if(!b)
+                vars.str = vars.chr;
+                std::string err;
+                if(!ParseTakeSkipPattern(vars.str, vars.pattern, err))
                 {
                     showError = true;
-                    errorMsg = "Error parsing take/skip command";
+                    errorMsg = "Error parsing take/skip command: " + err;
                     configured = false;
                 } else
                     configured = true;

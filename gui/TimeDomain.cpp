@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "TimeDomain.h"
 #include "Helpers.h"
 
@@ -32,7 +33,7 @@ namespace gui
         }*/
 
         static ImGuiTableFlags flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
-        if (ImGui::BeginTable("", 2, flags))
+        if (ImGui::BeginTable("##tdlayout", 2, flags))
         {
             ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);            
@@ -127,7 +128,7 @@ namespace gui
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }                       
                     ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);                                
-                    ImPlot::PlotLine("##real", displayIndices.data(), dataReal.data(), samplesPerRow);                                        
+                    ImPlot::PlotLine("##real", displayIndices.data(), dataReal.data(), static_cast<int>(std::min(displayIndices.size(), dataReal.size())));                                        
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -181,7 +182,7 @@ namespace gui
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }                      
                     ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);  
-                    ImPlot::PlotLine("##imag", displayIndices.data(), dataImag.data(), samplesPerRow);//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+                    ImPlot::PlotLine("##imag", displayIndices.data(), dataImag.data(), static_cast<int>(std::min(displayIndices.size(), dataImag.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -236,7 +237,7 @@ namespace gui
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }       
                     ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);     
-                    ImPlot::PlotLine("##am", displayIndices.data(), dataAM.data(), samplesPerRow);//,ImPlotLineFlags_None, 0, sizeof(float));                                                                            
+                    ImPlot::PlotLine("##am", displayIndices.data(), dataAM.data(), static_cast<int>(std::min(displayIndices.size(), dataAM.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                                            
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -291,7 +292,7 @@ namespace gui
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }        
                     ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);            
-                    ImPlot::PlotLine("##fm", displayIndices.data(), dataFM.data(), samplesPerRow);//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+                    ImPlot::PlotLine("##fm", displayIndices.data(), dataFM.data(), static_cast<int>(std::min(displayIndices.size(), dataFM.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
@@ -347,7 +348,7 @@ namespace gui
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
                     }                
                     ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);  
-                    ImPlot::PlotLine("##phase", displayIndices.data(), dataPhase.data(), samplesPerRow);//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+                    ImPlot::PlotLine("##phase", displayIndices.data(), dataPhase.data(), static_cast<int>(std::min(displayIndices.size(), dataPhase.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();   
                     if(axis.X.Max>numSamples)
@@ -388,7 +389,7 @@ namespace gui
     {     
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
-        if(currentSampleIndex+samplesPerRow >= numSamples)
+        if(currentSampleIndex+samplesPerRow > numSamples)
             currentSampleIndex = numSamples-samplesPerRow;
         if(currentSampleIndex < 0)
         {
@@ -462,7 +463,7 @@ namespace gui
                 phaseMedian.push(phaseMA.mean());
                 dataPhase[i] = phaseMedian.median();
                 if(dataPhase[i]>yPhaseMax)
-                    yPhaseMax = dataPhase[i];ImPlot::SetupAxisLimits(ImAxis_Y1, yFMMin, yFMMax, ImPlotCond_Always);//, ImPlotCond_Once);   
+                    yPhaseMax = dataPhase[i];   
                 if(dataPhase[i]<yPhaseMin)
                     yPhaseMin = dataPhase[i];
             }
@@ -478,7 +479,7 @@ namespace gui
     {  
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
-        if(currentSampleIndex+samplesPerRow >= numSamples)
+        if(currentSampleIndex+samplesPerRow > numSamples)
             currentSampleIndex = numSamples-samplesPerRow;
         if(currentSampleIndex < 0)
         {
@@ -588,7 +589,7 @@ namespace gui
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;
-            if(currentSampleIndex+samplesPerRow >= numSamples)
+            if(currentSampleIndex+samplesPerRow > numSamples)
                 samplesPerRow = numSamples-currentSampleIndex;
                 
             //Update axis
@@ -607,7 +608,7 @@ namespace gui
             //Check if we went out of bounds with out expression
             if(samplesPerRow<1)
                 samplesPerRow = 1;        
-            if(currentSampleIndex+samplesPerRow >= numSamples)
+            if(currentSampleIndex+samplesPerRow > numSamples)
                 currentSampleIndex = numSamples-samplesPerRow;
             if(currentSampleIndex < 0)
             {

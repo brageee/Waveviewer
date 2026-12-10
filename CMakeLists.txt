@@ -59,6 +59,11 @@ target_link_libraries(waveviewer_core
     PRIVATE waveviewer_options)
 target_compile_definitions(waveviewer_core PUBLIC _USE_MATH_DEFINES)
 
+# App logic without ImGui (settings, dialog text parsing; unit-tested)
+add_library(waveviewer_appcore STATIC gui/AppCore.cpp)
+target_include_directories(waveviewer_appcore PUBLIC gui)
+target_link_libraries(waveviewer_appcore PUBLIC waveviewer_core PRIVATE waveviewer_options)
+
 ###############################################################################
 # GUI
 ###############################################################################
@@ -114,18 +119,23 @@ if(WAVEVIEWER_BUILD_GUI)
     )
     target_include_directories(waveviewer PRIVATE gui)
     target_link_libraries(waveviewer PRIVATE
-        waveviewer_core implot imgui_filebrowser glad waveviewer_options)
+        waveviewer_core waveviewer_appcore implot imgui_filebrowser glad waveviewer_options)
 
     if(MINGW)
         # Self-contained exe: no libstdc++/libgcc/winpthread DLLs needed.
         target_link_options(waveviewer PRIVATE -static-libgcc -static-libstdc++ -static)
     endif()
 
-    # The window icon is loaded relative to the executable.
-    add_custom_command(TARGET waveviewer POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            ${CMAKE_SOURCE_DIR}/gui/Images/scatter.png
-            $<TARGET_FILE_DIR:waveviewer>/scatter.png)
+    # Window icon embedded in the executable (no runtime path to resolve).
+    set(WV_ICON_HEADER ${CMAKE_CURRENT_BINARY_DIR}/generated/AppIcon.h)
+    add_custom_command(OUTPUT ${WV_ICON_HEADER}
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${CMAKE_SOURCE_DIR}/gui/Images/scatter.png
+                -DOUTPUT=${WV_ICON_HEADER} -DNAME=kAppIconPng
+                -P ${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake
+        DEPENDS ${CMAKE_SOURCE_DIR}/gui/Images/scatter.png ${CMAKE_SOURCE_DIR}/cmake/EmbedFile.cmake
+        COMMENT "Embedding window icon")
+    target_sources(waveviewer PRIVATE ${WV_ICON_HEADER})
+    target_include_directories(waveviewer PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 endif()
 
 ###############################################################################

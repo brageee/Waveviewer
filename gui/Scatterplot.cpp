@@ -23,7 +23,7 @@ namespace gui
         */                        
 
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
-        if (ImGui::BeginTable("", 2, flags))
+        if (ImGui::BeginTable("##scatterlayout", 2, flags))
         {
             ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
@@ -45,6 +45,8 @@ namespace gui
                     updatePlots = false;
                 }
                 updateDecimation = true;
+                if(!scale)
+                    setAxisFit = true;
             }
             if(updateDecimation)
             {
@@ -72,11 +74,11 @@ namespace gui
                 //Set line style
                 ImVec4 color = ImVec4(0.409f, 0.510f, 0.835f, 1.000f);
                 ImPlot::SetNextMarkerStyle(ImPlotMarker_Circle, pointSizeDouble, color, IMPLOT_AUTO, color);
-                if (ImPlot::BeginPlot("")) {
+                if (ImPlot::BeginPlot(("##scatterplot" + std::to_string(i)).c_str())) {
                     if(scale) 
                         ImPlot::SetupAxesLimits(xMin,xMax,yMin,yMax, ImPlotCond_Always);                      
                     if(showSubplotIndex) ImPlot::PlotScatter(std::to_string(i).c_str(), samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
-                    else ImPlot::PlotScatter("", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
+                    else ImPlot::PlotScatter("##scatter", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
                     ImPlot::EndPlot();
                 }
             }
@@ -146,6 +148,8 @@ namespace gui
             samplesPerRow = numSamples;
         }
         auto samples = src->GetSamples(currentSampleIndex, samplesPerRow);
+        if(!samples)
+            return;
         samplesPerRow  = samples.get()->size();
         vf samplesWindowOrg(samples.get()->begin(), samples.get()->end());           
         samplingRate = src->Rate(); 
@@ -167,6 +171,8 @@ namespace gui
             samplesPerRow = numSamples;
         }
         auto samples = src->GetSamples(currentSampleIndex, samplesPerRow);
+        if(!samples)
+            return;
         samplesPerRow  = samples.get()->size();
         vcf samplesWindowOrg(samples.get()->begin(), samples.get()->end());           
         samplingRate = src->Rate(); 
@@ -207,6 +213,8 @@ namespace gui
         ImGui::Text("Decimation");
         if(ImGui::InputInt("##decimation", &decimation))
         {
+            if(decimation < 1)
+                decimation = 1;
             //updatePlots = true;            
             updateDecimation = true;
         }
@@ -234,7 +242,8 @@ namespace gui
             numCols = 1;
         if(numRows<1)
             numRows = 1;
-        ImGui::Checkbox("Scaling", &scale);
+        if(ImGui::Checkbox("Scaling", &scale) && !scale)
+            setAxisFit = true;
         if(scale)
         {
             ImGui::SameLine();
@@ -244,10 +253,8 @@ namespace gui
                 xMax = scaleDouble;
                 yMin = -scaleDouble;
                 yMax = scaleDouble;
-            }            
-            setAxisFit = false;
-        } else
-            setAxisFit = true;
+            }
+        }
         ImGui::Text("Point size");
         if(ImGui::InputInt("##point", &pointSizeInt))
         {

@@ -68,8 +68,8 @@ namespace gui
             void ShowSaveRange();
             void TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src);
             void DeleteSource(std::shared_ptr<AbstractSampleSource> src);
-            void DeleteChildren(std::shared_ptr<AbstractSampleSource> src);
             std::shared_ptr<AbstractSampleSource> FindParent(std::shared_ptr<AbstractSampleSource> child);
+            bool IsInSubtree(std::shared_ptr<AbstractSampleSource> root, std::shared_ptr<AbstractSampleSource> node);
             std::shared_ptr<AbstractSampleSource> FindParentFromSrc(std::shared_ptr<AbstractSampleSource> src1,std::shared_ptr<AbstractSampleSource> src2);
             bool MatchSources(std::shared_ptr<AbstractSampleSource> src1, std::shared_ptr<AbstractSampleSource> src2);
 
@@ -82,7 +82,8 @@ namespace gui
             // Settings
             Settings settings;
             bool loadSettings = true;
-            std::string settingsFile = "../build/waveviewer.ini";
+            std::string settingsFile;   // set from ConfigDir() in the constructor
+            std::string imguiIniFile;   // must outlive ImGui (io.IniFilename points into it)
 
             //File dialogs etc
             std::string argInputFile = "";
@@ -119,6 +120,7 @@ namespace gui
             bool reconfigure = false;
             bool deriveTrace = false;
             bool showDeletePlotWindow = false;
+            std::shared_ptr<AbstractSampleSource> deleteTarget = nullptr; // signal chosen in "Delete signal"
             bool deleteSrc = false;
             bool showFreqShiftWindow = false;
             bool showResampleWindow = false;
@@ -153,10 +155,10 @@ namespace gui
             
 
             //Plot specific things
-            TimeDomain* td = new TimeDomain();
-            PowerSpectrum* psd = new PowerSpectrum();
-            Spectrogram* spectrogram = new Spectrogram();
-            Scatterplot* scatterplot = new Scatterplot();
+            std::unique_ptr<TimeDomain> td = std::make_unique<TimeDomain>();
+            std::unique_ptr<PowerSpectrum> psd = std::make_unique<PowerSpectrum>();
+            std::unique_ptr<Spectrogram> spectrogram = std::make_unique<Spectrogram>();
+            std::unique_ptr<Scatterplot> scatterplot = std::make_unique<Scatterplot>();
 
             int currentSampleIndex = 0;
             int prevPlotType = 0; //0 Time domain, 1 power spectrum, 2 spectrogram, 3 scatter plot etc

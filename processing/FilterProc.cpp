@@ -12,7 +12,7 @@ FilterProc<float>::FilterProc(std::shared_ptr<SampleSource<float>> src, FilterVa
     sampleRate = static_cast<float>(this->src->Rate());
     if (sampleRate <= 0.0f) sampleRate = 1.0f;
     centerFreq = vars.centerFreq;
-    cutoff = vars.cutoff;
+    cutoff = static_cast<float>(vars.cutoff / 2.0); // vars.cutoff is the two-sided pass bandwidth
     As = vars.attenuation;
     if(vars.filterType == 0)
         InitRealFilterFromBw();
@@ -26,7 +26,7 @@ FilterProc<std::complex<float>>::FilterProc(std::shared_ptr<SampleSource<std::co
 {
     sampleRate = static_cast<float>(this->src->Rate());   
     centerFreq = vars.centerFreq;
-    cutoff = vars.cutoff;
+    cutoff = static_cast<float>(vars.cutoff / 2.0); // vars.cutoff is the two-sided pass bandwidth
     As = vars.attenuation;
     if(vars.filterType == 0)
         InitComplexFilterFromBw();
@@ -119,7 +119,7 @@ template <>
 void FilterProc<float>::Reconfigure(FilterVars vars)
 {
     centerFreq = vars.centerFreq;
-    cutoff = vars.cutoff;
+    cutoff = static_cast<float>(vars.cutoff / 2.0); // vars.cutoff is the two-sided pass bandwidth
     As = vars.attenuation;
     DestroyFilters();
     if(vars.filterType == 0)
@@ -132,7 +132,7 @@ template <>
 void FilterProc<std::complex<float>>::Reconfigure(FilterVars vars)
 {
     centerFreq = vars.centerFreq;
-    cutoff = vars.cutoff;
+    cutoff = static_cast<float>(vars.cutoff / 2.0); // vars.cutoff is the two-sided pass bandwidth
     As = vars.attenuation;
     DestroyFilters();
     if(vars.filterType == 0)

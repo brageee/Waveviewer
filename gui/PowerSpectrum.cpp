@@ -1,4 +1,6 @@
 #include "PowerSpectrum.h"
+#include <algorithm>
+#include <cmath>
 
 namespace gui
 {
@@ -26,7 +28,7 @@ namespace gui
         }
         */        
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
-        if (ImGui::BeginTable("", 2, flags))
+        if (ImGui::BeginTable("##psdlayout", 2, flags))
         {
             ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
@@ -51,13 +53,22 @@ namespace gui
             }
             if(updatePeriodicXVals)
             {
-                numPeriodicXVals = static_cast<int>((binIndices[binIndices.size()-1]-binIndices[0])/markers.xPeriod)+1;
+                if(binIndices.empty() || !(markers.xPeriod > 0))
+                {
+                    numPeriodicXVals = 0;
+                    periodicXVals.clear();
+                    updatePeriodicXVals = false;
+                }
+            }
+            if(updatePeriodicXVals)
+            {
+                //Cap the number of lines so a tiny period cannot allocate millions of them
+                double span = binIndices.back()-binIndices.front();
+                numPeriodicXVals = static_cast<int>(std::min(span/markers.xPeriod + 1.0, 10000.0));
                 periodicXVals.resize(numPeriodicXVals);
-                double initVal = markers.xPeriodicReference;
-                while(initVal-markers.xPeriod > binIndices[0])
-                    initVal -= markers.xPeriod;
-                while(initVal < binIndices[0])
-                    initVal += markers.xPeriod;
+                //First line at or after the left edge, on the reference grid
+                double initVal = markers.xPeriodicReference
+                    + std::ceil((binIndices[0]-markers.xPeriodicReference)/markers.xPeriod)*markers.xPeriod;
                 for (size_t i = 0; i < numPeriodicXVals; i++)
                 {
                     periodicXVals[i] = initVal+i*markers.xPeriod;
@@ -108,7 +119,7 @@ namespace gui
                 ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
             }                  
             ImPlot::SetNextLineStyle(ImVec4(0.409f, 0.510f, 0.835f, 1.000f), 1.0f);     
-            ImPlot::PlotLine("", binIndices.data(), powerWindow.data(), powerWindow.size());//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+            ImPlot::PlotLine("##psd", binIndices.data(), powerWindow.data(), static_cast<int>(std::min(binIndices.size(), powerWindow.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
             axis = ImPlot::GetPlotLimits();                                
             ImPlot::EndPlot();
         }         
@@ -130,7 +141,7 @@ namespace gui
     {    
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
-        if(currentSampleIndex+samplesPerRow >= numSamples)
+        if(currentSampleIndex+samplesPerRow > numSamples)
             currentSampleIndex = numSamples-samplesPerRow;
         if(currentSampleIndex < 0)
         {
@@ -140,6 +151,8 @@ namespace gui
         
         //Update plots
         auto samples = src->GetSamples(currentSampleIndex, samplesPerRow);
+        if(!samples)
+            return;
         samplesPerRow = samples.get()->size();
         samplingRate = src->Rate();
         vf samplesWindow(samples.get()->begin(), samples.get()->end());            
@@ -154,6 +167,7 @@ namespace gui
             }
             vf powerWindowTemp(powerWindow.begin()+powerWindow.size()/2, powerWindow.end());
             powerWindow = powerWindowTemp;
+            binIndices.resize(powerWindow.size());
         } else if (transformationPower == -1 || transformationPower == -2)
         {
             vf transformedData;
@@ -219,7 +233,7 @@ namespace gui
     {          
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
-        if(currentSampleIndex+samplesPerRow >= numSamples)
+        if(currentSampleIndex+samplesPerRow > numSamples)
             currentSampleIndex = numSamples-samplesPerRow;
         if(currentSampleIndex < 0)
         {
@@ -227,6 +241,8 @@ namespace gui
             samplesPerRow = numSamples;
         }             
         auto samples = src->GetSamples(currentSampleIndex, samplesPerRow);
+        if(!samples)
+            return;
         samplesPerRow = samples.get()->size();
         vcf samplesWindow(samples.get()->begin(), samples.get()->end());           
         samplingRate = src->Rate(); 

@@ -1,4 +1,6 @@
 #include "Spectrogram.h"
+#include <algorithm>
+#include <cmath>
 
 namespace gui
 {
@@ -37,7 +39,7 @@ namespace gui
         numSamples = static_cast<int>(src->Count());                
 
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
-        if (ImGui::BeginTable("", 2, flags))
+        if (ImGui::BeginTable("##spectrogramlayout", 2, flags))
         {
             ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
@@ -68,23 +70,24 @@ namespace gui
                 float samplesPerBin = (samplesPerRow)/samplesPerRowPlot;
                 std::vector<processing::utils::ExamplePoint> spectrogramDownsampled;
                 processing::utils::PointLttb::Downsample(spectrogram2D.begin(), spectrogram2D.size(), std::back_insert_iterator<std::vector<processing::utils::ExamplePoint>>(spectrogramDownsampled), fftSize*samplesPerRowPlot*realFactor);
-                spectrogram.resize(fftSize*samplesPerRowPlot*realFactor);
-                for (size_t i = 0; i < fftSize*samplesPerRowPlot*realFactor; i++)
-                {
-                    float y = spectrogramDownsampled[i].y;
+                spectrogram.assign(static_cast<size_t>(fftSize*samplesPerRowPlot*realFactor), 0.0f);
+                const size_t n = std::min(spectrogram.size(), spectrogramDownsampled.size());
+                for (size_t i = 0; i < n; i++)
                     spectrogram[i] = spectrogramDownsampled[i].y;
-                }
             
                 updateDownsampling = false;
             }
             if(updatePeriodicXVals)
             {
-                numPeriodicXVals = static_cast<int>(samplesPerRow/markers.xPeriod)+1;
+                if(!(markers.xPeriod > 0))
+                    numPeriodicXVals = 0;
+                else
+                    numPeriodicXVals = static_cast<int>(std::min(samplesPerRow/markers.xPeriod + 1.0, 10000.0));
                 periodicXVals.resize(numPeriodicXVals);
-                int numPeriodDiff = static_cast<int>((markers.xPeriodicReference-currentSampleIndex)/markers.xPeriod);
-                double initVal = markers.xPeriodicReference-numPeriodDiff*markers.xPeriod;
-                while(initVal<0)
-                    initVal +=markers.xPeriod;
+                //First line at or after the left edge (and >= 0), on the reference grid
+                double left = std::max(0, currentSampleIndex);
+                double initVal = numPeriodicXVals == 0 ? 0.0 : markers.xPeriodicReference
+                    + std::ceil((left-markers.xPeriodicReference)/markers.xPeriod)*markers.xPeriod;
                 for (size_t i = 0; i < numPeriodicXVals; i++)
                 {
                     periodicXVals[i] = initVal+i*markers.xPeriod;
@@ -169,7 +172,9 @@ namespace gui
                 axis.Y.Max = yMax;
                 setYAxis = true;
             }
-            samplesPerRow = axis.X.Max-axis.X.Min;             
+            if(std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
+                updatePlots = true;
+            samplesPerRow = static_cast<int>(axis.X.Max-axis.X.Min);             
             ImPlot::EndPlot();
         }           
                 
@@ -187,7 +192,7 @@ namespace gui
     void Spectrogram::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
     {
         int miniPSDFFTSize = 256;    
-        auto samples = src->GetSamples(currentSampleIndex, miniPSDFFTSize);
+        auto samples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
         samplingRate = src->Rate();
         vf samplesWindow(samples.get()->begin(), samples.get()->end());            
         processing::transforms::PowerSpectrumWindowLog(samplesWindow, miniPowerWindow, miniPSDFFTSize, miniPSDFFTSize, 1, 1, WINDOW_HAMMING);
@@ -217,7 +222,7 @@ namespace gui
         SetupWindow(windowType, windowLength, windowTaps); 
         for (int i = 0; i < numFFTs; i++)
         {            
-            auto samples = src->GetSamples(currentSampleIndex+i*windowShift,windowLength);
+            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*windowShift, windowLength);
             vcf samplesWindow(samples.get()->begin(), samples.get()->end());
             processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);
             int idx = 0;
@@ -253,7 +258,7 @@ namespace gui
     {        
         //Mini power spectrum window 
         int miniPSDFFTSize = 256;                
-        auto miniSamples = src->GetSamples(currentSampleIndex, miniPSDFFTSize);
+        auto miniSamples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
         samplingRate = src->Rate();
         vcf miniSamplesWindow(miniSamples.get()->begin(), miniSamples.get()->end());            
         processing::transforms::PowerSpectrumWindowLog(miniSamplesWindow, miniPowerWindow, miniPSDFFTSize, miniPSDFFTSize, 1, 1, WINDOW_HAMMING);
@@ -284,7 +289,7 @@ namespace gui
         //auto t1 = high_resolution_clock::now();
         for (int i = 0; i < numFFTs; i++)
         {            
-            auto samples = src->GetSamples(currentSampleIndex+i*windowShift,windowLength);
+            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*windowShift, windowLength);
             vcf samplesWindow(samples.get()->begin(), samples.get()->end());  
             processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);            
             int idx = 0;
@@ -361,6 +366,8 @@ namespace gui
         {
             currentSampleIndex = 0;
             samplesPerRow = numSamples-windowLength-1;
+            if(samplesPerRow < 1)
+                samplesPerRow = 1;
         } 
         axis.X.Min = currentSampleIndex;
         axis.X.Max = axis.X.Min+samplesPerRow;   
@@ -394,9 +401,11 @@ namespace gui
             updatePlots = true;
         if(windowLength>fftSize)
             windowLength = fftSize;
+        if(windowLength < 1)
+            windowLength = 1;
         ImGui::Text("Window shift");
-        ImGui::InputInt("##windowshift", &windowShift);
-            //updatePlots = true;
+        if(ImGui::InputInt("##windowshift", &windowShift))
+            updatePlots = true;
         if(windowShift < 1)
             windowShift = 1;
         //if(strideLength > fftSize)
@@ -465,7 +474,7 @@ namespace gui
             ImPlot::SetupAxes(NULL, NULL, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoDecorations);   
             ImPlot::DragLineY(0,&yMinPSD,ImVec4(1,1,1,1),1,ImPlotDragToolFlags_None);
             ImPlot::DragLineY(1,&yMaxPSD,ImVec4(1,1,1,1),1,ImPlotDragToolFlags_None);                                                       
-            ImPlot::PlotLine("", miniBinIndices.data(), miniPowerWindow.data(), miniBinIndices.size());//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+            ImPlot::PlotLine("##minipsd", miniBinIndices.data(), miniPowerWindow.data(), static_cast<int>(std::min(miniBinIndices.size(), miniPowerWindow.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
             ImPlot::EndPlot();
         } 
         ImGui::EndChild();

@@ -244,7 +244,7 @@ namespace gui
                     if(fm.endianness == 0) 
                         fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;
                     else
-                        fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;
+                        fm.datatype = COMPLEX_FLOAT32;
                 }
             } else
             {
@@ -358,7 +358,7 @@ namespace gui
                     if(fm.endianness == 0) 
                         fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;
                     else
-                        fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;
+                        fm.datatype = COMPLEX_FLOAT32;
                 }
             } else
             {

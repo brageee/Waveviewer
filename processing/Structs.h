@@ -88,7 +88,7 @@ struct FrequencyShiftStruct{
 
 struct FilterVars{
     double centerFreq = 0.0f;
-    double cutoff = 100.0f;
+    double cutoff = 100.0f; // pass bandwidth (Hz), two-sided
     double attenuation = 60;
     std::vector<float> realTaps;
     char realTapsChar[10000] = {};
