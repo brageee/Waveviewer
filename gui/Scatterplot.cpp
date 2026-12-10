@@ -13,9 +13,10 @@ namespace gui
         
     }
 
-    void Scatterplot::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Scatterplot::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        numSamples = src->Count();    
+        numSamples = static_cast<int64_t>(src->Count());
+        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);    
         isReal = src->RealSignal();    
         /*ShowControls(currentSampleIndex, markers, updatePlots);
         ImGui::SameLine();
@@ -61,7 +62,7 @@ namespace gui
         
     }
 
-    void Scatterplot::PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Scatterplot::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         if(setAxisFit)
             ImPlot::SetNextAxesToFit(); 
@@ -88,7 +89,7 @@ namespace gui
         if(numSamples>0)
         {
             ImGui::SetNextItemWidth(-1);
-            if(ImGui::SliderInt("##sampleSlider", &currentSampleIndex, 0, numSamples-samplesPerRow))
+            if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
             {
                 setAxisFit = true;
                 updatePlots = true;
@@ -136,7 +137,7 @@ namespace gui
         }
     }
 
-    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
+    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {                       
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
@@ -159,7 +160,7 @@ namespace gui
     } //End Update float
 
 
-    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex)
+    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
     {
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
@@ -182,7 +183,7 @@ namespace gui
         processing::filter::FrequencyShiftTheta(samplesWindowOrg, samplesWindowComplex, f, p);
     } //End Update complex<float>
 
-    void Scatterplot::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Scatterplot::ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
@@ -191,7 +192,7 @@ namespace gui
         currentSampleIndexStr = std::to_string(currentSampleIndex);
         if(gui::InputStrAndEvaluateToInt("##scsampleIndexStr",currentSampleIndexStr))
         {         
-            currentSampleIndex = std::stoi(currentSampleIndexStr);
+            currentSampleIndex = std::stoll(currentSampleIndexStr);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;       
@@ -202,7 +203,7 @@ namespace gui
         samplesPerRowStr = std::to_string(samplesPerRow);
         if(gui::InputStrAndEvaluateToInt("##scsamplesPerRowStr",samplesPerRowStr))
         {
-            samplesPerRow = std::stoi(samplesPerRowStr);
+            samplesPerRow = std::stoll(samplesPerRowStr);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             

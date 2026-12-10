@@ -32,14 +32,14 @@ namespace gui
         public:
             Spectrogram();
             ~Spectrogram();  
-            void Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            int GetSamplesPerRow() { return samplesPerRow; }
+            void Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            int64_t GetSamplesPerRow() { return samplesPerRow; }
 
         private:
-            void PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            void ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex) ;
-            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex);
+            void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            void ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex) ;
+            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex);
 
             std::string currentSampleIndexStr = ""; // to facility math expressions
             std::string samplesPerRowStr = ""; // to facility math expressions
@@ -65,7 +65,7 @@ namespace gui
             int transformationPower = 1;
             int powerTransformIndex = 0;
             double samplingRate = 0;
-            int numSamples;
+            int64_t numSamples = 0;
             vf binIndices;   
             float yMin;
             float yMax;
@@ -77,8 +77,8 @@ namespace gui
             int windowShift = 8;
             double yMinPSD = -60;
             double yMaxPSD = -50;  
-            int xAxisMin = 0;
-            int xAxisMax = 8192;
+            int64_t xAxisMin = 0;
+            int64_t xAxisMax = 8192;
             float realFactor = 1;            
             bool setXAxis = true;
             bool setYAxis = true;

@@ -956,8 +956,8 @@ void MainGui::ShowSaveRange()
             rangeMax = -1;
         }
         if(rangeType != 2) ImGui::BeginDisabled();
-        ImGui::InputInt("Min", &rangeMin);
-        ImGui::InputInt("Max", &rangeMax);
+        gui::InputInt64("Min", &rangeMin);
+        gui::InputInt64("Max", &rangeMax);
         if(rangeType != 2) ImGui::EndDisabled();
         
         if (ImGui::Button("OK"))

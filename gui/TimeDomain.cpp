@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include "TimeDomain.h"
 #include "Helpers.h"
 
@@ -14,9 +15,10 @@ namespace gui
         
     }
 
-    void TimeDomain::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void TimeDomain::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {    
-        numSamples = static_cast<int>(src->Count());
+        numSamples = static_cast<int64_t>(src->Count());
+        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);
         isReal = src->RealSignal();        
         /*
         if(updatePeriodicYVals)
@@ -59,12 +61,14 @@ namespace gui
             }
             if(updatePeriodicXVals)
             {
-                numPeriodicXVals = static_cast<int>(samplesPerRow/markers.xPeriod)+1;
+                if(!(markers.xPeriod > 0))
+                    numPeriodicXVals = 0;
+                else
+                    numPeriodicXVals = static_cast<int>(std::min(samplesPerRow/markers.xPeriod + 1.0, 10000.0));
                 periodicXVals.resize(numPeriodicXVals);
-                int numPeriodDiff = static_cast<int>((markers.xPeriodicReference-currentSampleIndex)/markers.xPeriod);
-                double initVal = markers.xPeriodicReference-numPeriodDiff*markers.xPeriod;
-                while(initVal<0)
-                    initVal +=markers.xPeriod;
+                //First line at or after the view start, on the reference grid
+                double initVal = numPeriodicXVals == 0 ? 0.0 : markers.xPeriodicReference
+                    + std::ceil((static_cast<double>(currentSampleIndex)-markers.xPeriodicReference)/markers.xPeriod)*markers.xPeriod;
                 for (size_t i = 0; i < numPeriodicXVals; i++)
                 {
                     periodicXVals[i] = initVal+i*markers.xPeriod;
@@ -80,7 +84,7 @@ namespace gui
         //ImGui::EndChild();        
     }
 
-    void TimeDomain::PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void TimeDomain::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         //Check number of windows to display
         float numWins = 0.0f;
@@ -129,11 +133,11 @@ namespace gui
                     ImPlot::PlotLine("##real", displayIndices.data(), dataReal.data(), static_cast<int>(std::min(displayIndices.size(), dataReal.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));                                        
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
-                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
+                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? axis.X.Min : 0;  
-                        samplesPerRow = axis.X.Max-axis.X.Min;
+                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
+                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
                     }                        
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 0)                       
@@ -181,11 +185,11 @@ namespace gui
                     ImPlot::PlotLine("##imag", displayIndices.data(), dataImag.data(), static_cast<int>(std::min(displayIndices.size(), dataImag.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
-                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
+                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? axis.X.Min : 0;  
-                        samplesPerRow = axis.X.Max-axis.X.Min;
+                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
+                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
                     }                             
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 1)                       
@@ -234,11 +238,11 @@ namespace gui
                     ImPlot::PlotLine("##am", displayIndices.data(), dataAM.data(), static_cast<int>(std::min(displayIndices.size(), dataAM.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                                            
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
-                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
+                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? axis.X.Min : 0;  
-                        samplesPerRow = axis.X.Max-axis.X.Min;
+                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
+                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
                     }                               
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 2)                       
@@ -287,11 +291,11 @@ namespace gui
                     ImPlot::PlotLine("##fm", displayIndices.data(), dataFM.data(), static_cast<int>(std::min(displayIndices.size(), dataFM.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
                     //Handle zoom and pan'ing
                     axis = ImPlot::GetPlotLimits();                     
-                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
+                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? axis.X.Min : 0;  
-                        samplesPerRow = axis.X.Max-axis.X.Min;
+                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;  
+                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
                     }                            
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
                     if(markers.controlTrace == 3)                       
@@ -343,11 +347,11 @@ namespace gui
                     axis = ImPlot::GetPlotLimits();   
                     if(axis.X.Max>numSamples)
                         axis.X.Max = numSamples;                         
-                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
+                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? axis.X.Min : 0;                                       
-                        samplesPerRow = axis.X.Max-axis.X.Min;
+                        currentSampleIndex = (axis.X.Min>=0) ? static_cast<int64_t>(axis.X.Min) : 0;                                       
+                        samplesPerRow = static_cast<int64_t>(axis.X.Max-axis.X.Min);
                     }                               
                     
                     if(markers.controlTrace == 4)                       
@@ -363,7 +367,7 @@ namespace gui
             if(numWins>0)
             {
                 ImGui::SetNextItemWidth(-1);                    
-                if(ImGui::SliderInt("##sampleSlider", &currentSampleIndex, 0, numSamples-samplesPerRow))
+                if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
                 {                                                                  
                     axis.X.Min = currentSampleIndex;
                     axis.X.Max = axis.X.Min+samplesPerRow;     
@@ -375,7 +379,7 @@ namespace gui
         ImGui::EndChild();
     }
 
-    void TimeDomain::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
+    void TimeDomain::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {     
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
@@ -466,7 +470,7 @@ namespace gui
         
     } //End Update <float>
 
-    void TimeDomain::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex)
+    void TimeDomain::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
     {  
         //Do out-of-bounds check in case we came from another domain
         //with currentSampleIndex that would lead to out-of-bounds here
@@ -567,7 +571,7 @@ namespace gui
         
     } //End Update complex<float>
 
-    void TimeDomain::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void TimeDomain::ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         //Setup controls
         ImGui::BeginChild("ConotrolChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));        
@@ -577,7 +581,7 @@ namespace gui
         currentSampleIndexStr = std::to_string(currentSampleIndex);
         if(gui::InputStrAndEvaluateToInt("##tdsampleIndexStr",currentSampleIndexStr))
         {                
-            currentSampleIndex = std::stoi(currentSampleIndexStr);
+            currentSampleIndex = std::stoll(currentSampleIndexStr);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;
@@ -596,7 +600,7 @@ namespace gui
         samplesPerRowStr = std::to_string(samplesPerRow);
         if(gui::InputStrAndEvaluateToInt("##tdsamplesPerRowStr",samplesPerRowStr))
         {    
-            samplesPerRow = std::stoi(samplesPerRowStr);
+            samplesPerRow = std::stoll(samplesPerRowStr);
             //Check if we went out of bounds with out expression
             if(samplesPerRow<1)
                 samplesPerRow = 1;        

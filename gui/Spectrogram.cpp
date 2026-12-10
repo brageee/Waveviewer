@@ -36,9 +36,10 @@ namespace gui
             glDeleteTextures(1, &texture);
     }
 
-    void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        numSamples = static_cast<int>(src->Count());                
+        numSamples = static_cast<int64_t>(src->Count());
+        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);                
 
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
         if (ImGui::BeginTable("##spectrogramlayout", 2, flags))
@@ -79,7 +80,7 @@ namespace gui
                     numPeriodicXVals = static_cast<int>(std::min(samplesPerRow/markers.xPeriod + 1.0, 10000.0));
                 periodicXVals.resize(numPeriodicXVals);
                 //First line at or after the left edge (and >= 0), on the reference grid
-                double left = std::max(0, currentSampleIndex);
+                double left = static_cast<double>(std::max<int64_t>(0, currentSampleIndex));
                 double initVal = numPeriodicXVals == 0 ? 0.0 : markers.xPeriodicReference
                     + std::ceil((left-markers.xPeriodicReference)/markers.xPeriod)*markers.xPeriod;
                 for (size_t i = 0; i < numPeriodicXVals; i++)
@@ -98,20 +99,23 @@ namespace gui
         
     }
 
-    void Spectrogram::PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Spectrogram::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         ImPlot::PushColormap(map);                   
         ImGui::BeginChild("PlotData");
-        if(ImPlot::BeginPlot("##Heatmap1", ImVec2(-1,0.9f*ImGui::GetWindowHeight())))
-        {                            
+        const float plotHeight = 0.9f*ImGui::GetWindowHeight();
+        const float scaleWidth = 6.0f*ImGui::GetFontSize();
+        if(ImPlot::BeginPlot("##Heatmap1", ImVec2(-scaleWidth - ImGui::GetStyle().ItemSpacing.x, plotHeight)))
+        {
+            ImPlot::SetupAxes("Samples", "Frequency [Hz]");                            
             if(setXAxis) 
             {
-               ImPlot::SetupAxisLimits(ImAxis_X1,axis.X.Min,axis.X.Max,ImGuiCond_Always);
+               ImPlot::SetupAxisLimits(ImAxis_X1,axis.X.Min,axis.X.Max,ImPlotCond_Always);
                setXAxis = false;
             }
             if(setYAxis)
             {
-                ImPlot::SetupAxisLimits(ImAxis_Y1,axis.Y.Min,axis.Y.Max,ImGuiCond_Always);
+                ImPlot::SetupAxisLimits(ImAxis_Y1,axis.Y.Min,axis.Y.Max,ImPlotCond_Always);
                 setYAxis = false;
             }           
             ImPlot::SetupAxisFormat(ImAxis_X1, "%.0f");
@@ -143,7 +147,7 @@ namespace gui
             if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
             {
                 updatePlots = true;
-                currentSampleIndex = axis.X.Min;
+                currentSampleIndex = static_cast<int64_t>(axis.X.Min);
                 if(axis.X.Min<0)
                 {
                     currentSampleIndex = 0;
@@ -168,12 +172,14 @@ namespace gui
             }
             if(std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                 updatePlots = true;
-            samplesPerRow = static_cast<int>(axis.X.Max-axis.X.Min);             
+            samplesPerRow = std::max<int64_t>(static_cast<int64_t>(axis.X.Max-axis.X.Min), 1);             
             ImPlot::EndPlot();
-        }           
+        }
+        ImGui::SameLine();
+        ImPlot::ColormapScale("Power [dBFS]", yMinPSD, yMaxPSD, ImVec2(scaleWidth, plotHeight), "%.0f", 0, map);           
                 
         ImGui::SetNextItemWidth(-1);
-        if(ImGui::SliderInt("##sampleSlider", &currentSampleIndex, 0, numSamples-samplesPerRow-windowLength))
+        if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow + windowLength, numSamples))
         {
             setXAxis = true;                       
             setYAxis = true;
@@ -183,7 +189,7 @@ namespace gui
         //usleep(1000);
     }
 
-    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
+    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {
         int miniPSDFFTSize = 256;    
         auto samples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
@@ -194,7 +200,7 @@ namespace gui
         float hzPerBin = samplingRate/miniPSDFFTSize;                    
         for (int i = 0; i < miniPSDFFTSize/2; i++)
         {
-            miniBinIndices[i] = i*hzPerBin+hzPerBin/2;
+            miniBinIndices[i] = i*hzPerBin;
             if(initYMinMax)
             {
                 if(miniPowerWindow[miniPSDFFTSize/2+i] > yMaxPSD)
@@ -218,7 +224,7 @@ namespace gui
         {            
             auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*windowShift, windowLength);
             vcf samplesWindow(samples.get()->begin(), samples.get()->end());
-            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);
+            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps, true);
             int idx = 0;
             for (int j = 0; j < fftSize/2; j++)
             {                
@@ -231,8 +237,9 @@ namespace gui
 
         //Setup y axis limits                                
         hzPerBin = samplingRate/fftSize;                    
-        yMin = hzPerBin/2;
-        yMax = (fftSize/2-1)*hzPerBin + hzPerBin/2;        
+        // Image rows are bins 0 .. N/2-1, each cell centred on k*fs/N
+        yMin = -hzPerBin/2;
+        yMax = (fftSize/2)*hzPerBin - hzPerBin/2;        
         if(setYAxis)
         {
             axis.Y.Min = yMin;
@@ -240,7 +247,7 @@ namespace gui
         }                                                                                                                         
     } //End UpdateData float
 
-    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex)
+    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
     {        
         //Mini power spectrum window 
         int miniPSDFFTSize = 256;                
@@ -252,7 +259,7 @@ namespace gui
         float hzPerBin = samplingRate/miniPowerWindow.size();                    
         for (int i = 0; i < miniPowerWindow.size(); i++)
         {
-            miniBinIndices[i] = -samplingRate/2+i*hzPerBin+hzPerBin/2;
+            miniBinIndices[i] = -samplingRate/2+i*hzPerBin;
             if(initYMinMax)
             {
                 if(miniPowerWindow[i] > yMaxPSD)
@@ -293,8 +300,9 @@ namespace gui
 
         //Setup y axis limits                                
         hzPerBin = samplingRate/fftSize;                    
-        yMin = -samplingRate/2 + hzPerBin/2;
-        yMax = -samplingRate/2 + (fftSize-1)*hzPerBin + hzPerBin/2;        
+        // Image rows are bins -N/2 .. N/2-1, each cell centred on k*fs/N
+        yMin = -samplingRate/2 - hzPerBin/2;
+        yMax = samplingRate/2 - hzPerBin/2;        
         if(setYAxis)
         {
             axis.Y.Min = yMin;
@@ -302,7 +310,7 @@ namespace gui
         }                                                                                                                           
     } //End UpdateData complex<float>
 
-    void Spectrogram::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Spectrogram::ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {        
         ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
@@ -312,7 +320,7 @@ namespace gui
         currentSampleIndexStr = std::to_string(currentSampleIndex);
         if(gui::InputStrAndEvaluateToInt("##spsampleIndexStr",currentSampleIndexStr))
         {         
-            currentSampleIndex = std::stoi(currentSampleIndexStr);
+            currentSampleIndex = std::stoll(currentSampleIndexStr);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                     currentSampleIndex = 0;            
@@ -327,7 +335,7 @@ namespace gui
         samplesPerRowStr = std::to_string(samplesPerRow);
         if(gui::InputStrAndEvaluateToInt("##spsamplesPerRowStr",samplesPerRowStr))
         {
-            samplesPerRow = std::stoi(samplesPerRowStr);
+            samplesPerRow = std::stoll(samplesPerRowStr);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             

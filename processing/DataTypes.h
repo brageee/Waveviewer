@@ -16,7 +16,7 @@ enum SampleType{
 };*/
 
 const float kS16F32 = 1.0f / 32768.0f;
-const float kS8F32 = 1.0f / 256.0f;
+const float kS8F32 = 1.0f / 128.0f;  // full range of int8 = +-1, like int16 (0 dBFS)
 
 enum DataType {
     UNKNOWN,

@@ -207,7 +207,7 @@ namespace gui
             if(!ofdmEnableCustomSampleReference)
                 ImGui::BeginDisabled();            
             ImGui::Text("Sample index reference"); ImGui::SameLine();              
-            ImGui::InputInt("##sampleref", &vars.sampleReference);          
+            gui::InputInt64("##sampleref", &vars.sampleReference);          
             if(!ofdmEnableCustomSampleReference)
                 ImGui::EndDisabled();   
             ImGui::Checkbox("Init with freq shift", &vars.initFreqShift);
@@ -265,7 +265,7 @@ namespace gui
             if(!vars.specifySampleReference)
                 ImGui::BeginDisabled();            
             ImGui::Text("Sample index reference"); ImGui::SameLine();              
-            ImGui::InputInt("##sampleref", &vars.sampleReference);          
+            gui::InputInt64("##sampleref", &vars.sampleReference);          
             if(!vars.specifySampleReference)
                 ImGui::EndDisabled();                   
             if (ImGui::Button("OK"))

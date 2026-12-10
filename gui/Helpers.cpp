@@ -1,38 +1,67 @@
 #include "Helpers.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
 
 namespace gui
 {
-    bool InputSampleIndex(int &sampleIndex, int &samplesPerRow, int numSamples)
+    bool InputInt64(const char *label, int64_t *value)
     {
-        bool res = false;
-        if(ImGui::InputInt("##currentsampleindex", &sampleIndex))
-        {
-           res = true;
-           if(sampleIndex < 0)
-            sampleIndex = 0;
-           if(sampleIndex+samplesPerRow >= numSamples)
-                samplesPerRow = numSamples-sampleIndex;            
-        }
-        return res;
+        const int64_t step = 1, stepFast = 100;
+        return ImGui::InputScalar(label, ImGuiDataType_S64, value, &step, &stepFast);
     }
 
-    bool InputSamplesPerRow(int &sampleIndex, int &samplesPerRow, int numSamples)
+    bool ViewScrollbar(const char *id, int64_t &start, int64_t viewLength, int64_t total)
     {
-        bool res = false;
-        if(ImGui::InputInt("##numsamplesperrow", &samplesPerRow))
-        {
-            res = true;
-            if(sampleIndex+samplesPerRow >= numSamples)
-                sampleIndex = numSamples-samplesPerRow;
-            if(sampleIndex < 0)
-            {
-                sampleIndex = 0;
-                samplesPerRow = numSamples;
-            }
-            if(samplesPerRow<1)
-                samplesPerRow = 1;                             
+        ImGuiWindow *window = ImGui::GetCurrentWindow();
+        if (window->SkipItems)
+            return false;
+        const float height = ImGui::GetFrameHeight();
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        const float width = ImGui::GetContentRegionAvail().x;
+        if (width <= 0.0f)
+            return false;
+        const ImRect bb(pos, ImVec2(pos.x + width, pos.y + height));
+        ImGui::ItemSize(bb);
+
+        total = std::max<int64_t>(total, 1);
+        viewLength = std::clamp<int64_t>(viewLength, 1, total);
+        const int64_t maxStart = total - viewLength;
+        ImS64 v = std::clamp<int64_t>(start, 0, maxStart);
+        const ImS64 before = v;
+
+        // Grab width is viewLength/total of the track, but never too small to pick
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, std::max(3.0f * height, 30.0f));
+        ImGui::PushStyleColor(ImGuiCol_ScrollbarBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
+        // Clicking the track jumps there (a seek bar), rather than paging by one
+        // view, which is no use in a file of billions of samples.
+        ImGuiIO &io = ImGui::GetIO();
+        const bool byPage = io.ConfigScrollbarScrollByPage;
+        io.ConfigScrollbarScrollByPage = false;
+        ImGui::ScrollbarEx(bb, window->GetID(id), ImGuiAxis_X, &v, viewLength, total);
+        io.ConfigScrollbarScrollByPage = byPage;
+        // imgui computes the position in float (24-bit mantissa): with billions
+        // of samples the far end comes out a few samples short, so snap it.
+        if (v != before && v > maxStart - (maxStart >> 20))
+            v = maxStart;
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+
+        // Wheel over the bar scrolls by a tenth of the view
+        if (ImGui::IsItemHovered() && ImGui::GetIO().MouseWheel != 0.0f) {
+            const int64_t step = std::max<int64_t>(viewLength / 10, 1);
+            v = std::clamp<int64_t>(v - static_cast<int64_t>(ImGui::GetIO().MouseWheel) * step, 0, maxStart);
         }
-        return res;
+
+        // "first – last of total" centred on the bar
+        char label[96];
+        snprintf(label, sizeof(label), "%lld - %lld  of %lld", (long long)v, (long long)(v + viewLength - 1), (long long)total);
+        const ImVec2 ts = ImGui::CalcTextSize(label);
+        window->DrawList->AddText(ImVec2(bb.Min.x + (width - ts.x) * 0.5f, bb.Min.y + (height - ts.y) * 0.5f),
+                                  ImGui::GetColorU32(ImGuiCol_Text), label);
+
+        start = v;
+        return v != before;
     }
 
     bool InputStrAndEvaluateToInt(const char *label, std::string &value)
@@ -55,7 +84,9 @@ namespace gui
             {
                 dresult= expression.value();
                 //std::cout << "Result was " << dresult << std::endl;
-                int result = static_cast<int>(dresult);
+                // 64-bit: sample indices go beyond 2^31 in large captures
+                const double limit = 9.0e18;
+                long long result = static_cast<long long>(std::llround(std::clamp(dresult, -limit, limit)));
                 value = std::to_string(result);
                 //printf("Result: %19.15 \n",dresult);
             }

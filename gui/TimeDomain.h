@@ -30,14 +30,14 @@ namespace gui
             TimeDomain();
             // Destructor.
             ~TimeDomain();  
-            void Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            int GetSamplesPerRow() { return samplesPerRow; }
+            void Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            int64_t GetSamplesPerRow() { return samplesPerRow; }
 
         private:
-            void PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            void ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex) ;
-            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex);
+            void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            void ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex) ;
+            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex);
 
             //Time Domain variables and parameters
             std::string currentSampleIndexStr = ""; // to facility math expressions
@@ -52,7 +52,7 @@ namespace gui
             bool displayAM = false;
             bool displayFM = false;
             bool displayPhase = false;
-            int numSamples;
+            int64_t numSamples = 0;
             bool isReal;
             ImPlotRect axis;
             vector<bool> updateXAxis {false, false, false, false, false};

@@ -1,3 +1,4 @@
+#include <cstdint>
 
 #pragma once
 
@@ -49,7 +50,7 @@ struct DerivedPlot {
     std::vector<std::complex<float>> dataComplexFloat;
     std::vector<float> dataReal;
     std::vector<float> dataImag;
-    int numSamples = 0;
+    int64_t numSamples = 0;
     std::vector<int> indices;
     std::string name;
     double sampleRate;
@@ -103,7 +104,7 @@ struct OFDMDemodVars{
     int fftSize = 64;
     int cpLen = 16;
     int ofdmSymLen = 80;
-    int sampleReference = 0;
+    int64_t sampleReference = 0;
     int symStart = 0;    
     bool cpBasedShift = false;
     bool initFreqShift = true;
@@ -117,6 +118,6 @@ struct TakeSkipVars {
     std::string str;
     char chr[1000] = {};
     std::vector<int> pattern;
-    int sampleReference = 0;
+    int64_t sampleReference = 0;
     bool specifySampleReference = false;
 };

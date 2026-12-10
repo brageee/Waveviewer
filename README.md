@@ -68,6 +68,22 @@ shows how long each frame takes.
 ### Plot domains ###
 Waveviewer currently provides four plot domains to visualize signals: time domain, power spectrum, spectrogram and scatter plot.
 
+### Power levels ###
+The power spectrum and spectrogram are in dBFS: 0 dBFS is a full-scale
+sinusoid, i.e. a complex tone of magnitude 1 or a real sine of peak amplitude 1
+(integer formats are scaled so their full range is +-1). Real signals are shown
+one-sided. Levels are corrected for the window's coherent gain, so a tone reads
+the same whatever the window or FFT size. Noise does not: its level per bin
+depends on the resolution bandwidth (RBW, shown under *Spectral parameters*).
+The power spectrum uses Welch's method: windowed segments with 50 % overlap,
+averaged.
+
+### Navigation ###
+The bar below each plot shows which part of the signal is in view: its width is
+the fraction of the signal shown. Drag it, click to jump, or use the mouse wheel
+over it. Positions are 64-bit, so files with more than 2^31 samples work. A
+single view reads at most 2^26 samples.
+
 ### Processing ###
 Waveviewer can also perform some processing on signals. For instance filtering or frequency shifting. This is done by right-clicking the signal name at the upper-left corner and choosing an operation. Waveviewer will then perform the chosen operation and display its output in the plot domain(s). Note that Waveviewer only does the processing for the amount of data required to display the output.
 

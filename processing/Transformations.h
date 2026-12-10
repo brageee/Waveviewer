@@ -52,21 +52,26 @@ namespace processing::transforms
     
     void PowerSpectrumLogCFF(std::vector<std::complex<float>> &input, std::vector<float> &fftMagSq, unsigned int fftSize, int power=1);
 
+    /**
+     * Power spectrum in dBFS by Welch's method (window segments with 50 %
+     * overlap, averaged), fft-shifted so DC is at fftSize*upsample/2.
+     * 0 dBFS = a full-scale sinusoid (complex magnitude 1, or real peak 1);
+     * real input is scaled for a one-sided display (use the upper half).
+     *   windowLen  segment/window length (<= fftSize; shorter is zero padded)
+     *   upsample   interpolate first, for a wider span when raising to a power
+     *   power      1, or 2/4/8 to raise the signal to that power first
+     */
     void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window);
-    
     void PowerSpectrumWindowLog(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window);
-    
-    void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut);
-    
-    void PowerSpectrumWindowLog(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut);
 
-    void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps);
-
-    void PowerSpectrumWindowLog(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps);    
-
+    /** One windowed FFT in dBFS (same scaling as PowerSpectrumWindowLog), for the spectrogram.
+     *  Pass realInput=true when complex samples carry a real signal. */
     void SpectrogramFFT(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps);
+    void SpectrogramFFT(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps, bool realInput = false);
 
-    void SpectrogramFFT(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps);
+    /** Equivalent noise bandwidth of a window in bins: L*sum(w^2)/sum(w)^2.
+     *  Resolution bandwidth in Hz = ENBW * sampleRate / windowLength. */
+    float EquivalentNoiseBandwidth(const std::vector<float> &taps);
 
     /**
      * Performs autocorrelation through FFT and real vector

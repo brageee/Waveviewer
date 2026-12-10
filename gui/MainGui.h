@@ -161,8 +161,8 @@ namespace gui
             bool saveConfigured = false;
             std::string outFilename; 
             int rangeType = 0;
-            int rangeMin = 0;
-            int rangeMax = -1;
+            int64_t rangeMin = 0;
+            int64_t rangeMax = -1;
             
 
             //Plot specific things
@@ -171,7 +171,7 @@ namespace gui
             std::unique_ptr<Spectrogram> spectrogram = std::make_unique<Spectrogram>();
             std::unique_ptr<Scatterplot> scatterplot = std::make_unique<Scatterplot>();
 
-            int currentSampleIndex = 0;
+            int64_t currentSampleIndex = 0;
             int prevPlotType = 0; //0 Time domain, 1 power spectrum, 2 spectrogram, 3 scatter plot etc
             int plotType = 0;
 

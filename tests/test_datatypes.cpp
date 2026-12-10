@@ -47,3 +47,11 @@ TEST_CASE("StringToDataType tolerates quotes and empty strings")
     CHECK(StringToDataType("") == UNKNOWN);   // used to call front() on an empty string
     CHECK(StringToDataType("\"") == UNKNOWN);
 }
+
+TEST_CASE("Integer formats map their full range to +-1 (0 dBFS)")
+{
+    CHECK(-128 * kS8F32 == -1.0f);
+    CHECK(127 * kS8F32 == doctest::Approx(1.0).epsilon(0.01));
+    CHECK(-32768 * kS16F32 == -1.0f);
+    CHECK(32767 * kS16F32 == doctest::Approx(1.0).epsilon(0.001));
+}

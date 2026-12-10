@@ -15,9 +15,10 @@ namespace gui
         
     }
 
-    void PowerSpectrum::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void PowerSpectrum::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        numSamples = static_cast<int>(src->Count());
+        numSamples = static_cast<int64_t>(src->Count());
+        samplesPerRow = std::clamp<int64_t>(samplesPerRow, 1, kMaxViewSamples);
 
         //ImGui::SameLine();
         //ImGui::BeginChild("ChildR", ImVec2(-1, -1));                                  
@@ -81,7 +82,7 @@ namespace gui
         }
     }
 
-    void PowerSpectrum::PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void PowerSpectrum::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         if(setAxisFit)
             ImPlot::SetNextAxesToFit();  
@@ -95,7 +96,7 @@ namespace gui
               
             } */     
             if(transformationPower>-3)                                          
-                ImPlot::SetupAxes("Frequency [Hz]","Power"); 
+                ImPlot::SetupAxes("Frequency [Hz]", transformationPower > 0 ? "Power [dBFS]" : "Power [dB]"); 
             else    
                 ImPlot::SetupAxes("Samples","Power"); 
             //ImPlot::SetupAxisFormat(ImAxis_X1, "%.0f");
@@ -125,7 +126,7 @@ namespace gui
         if(numSamples>0)
         {
             ImGui::SetNextItemWidth(-1);
-            if(ImGui::SliderInt("##sampleSlider", &currentSampleIndex, 0, numSamples))
+            if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
             {
                 setAxisFit = true;
                 updatePlots = true;
@@ -135,7 +136,7 @@ namespace gui
         ImGui::EndChild();
     }
 
-    void PowerSpectrum::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
+    void PowerSpectrum::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {    
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
@@ -161,7 +162,7 @@ namespace gui
             float hzPerBin = upsampleInt*samplingRate/powerWindow.size();                    
             for (int i = 0; i < powerWindow.size()/2; i++)
             {
-                binIndices[i] = i*hzPerBin+hzPerBin/2;
+                binIndices[i] = i*hzPerBin;
             }
             vf powerWindowTemp(powerWindow.begin()+powerWindow.size()/2, powerWindow.end());
             powerWindow = powerWindowTemp;
@@ -178,7 +179,7 @@ namespace gui
             float hzPerBin = upsampleInt*samplingRate/powerWindow.size();                                
             for (int i = 0; i < powerWindow.size()/2; i++)
             {
-                binIndices[i] = i*hzPerBin+hzPerBin;
+                binIndices[i] = i*hzPerBin;
             }                
             vf powerWindowTemp(powerWindow.begin()+powerWindow.size()/2, powerWindow.end());
             powerWindow = powerWindowTemp;
@@ -223,11 +224,12 @@ namespace gui
                 binIndices[i] = i;
             }
         }
+        UpdateResolution();
         if(setAxisFitAfterUpdate) setAxisFit = true;
     } //End UpdateData float
 
 
-    void PowerSpectrum::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex)
+    void PowerSpectrum::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
     {          
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
@@ -251,7 +253,7 @@ namespace gui
             float hzPerBin = upsampleInt*samplingRate/powerWindow.size();                    
             for (int i = 0; i < powerWindow.size(); i++)
             {
-                binIndices[i] = -upsampleInt*samplingRate/2+i*hzPerBin+hzPerBin/2;
+                binIndices[i] = -upsampleInt*samplingRate/2+i*hzPerBin;
             }
         } else if(transformationPower == -1 || transformationPower == -2)
         {
@@ -265,7 +267,7 @@ namespace gui
             float hzPerBin = upsampleInt*samplingRate/powerWindow.size();                                
             for (int i = 0; i < powerWindow.size()/2; i++)
             {
-                binIndices[i] = i*hzPerBin+hzPerBin;
+                binIndices[i] = i*hzPerBin;
             }
             vf powerWindowTemp(powerWindow.begin()+powerWindow.size()/2, powerWindow.end());
             powerWindow = powerWindowTemp;
@@ -312,10 +314,11 @@ namespace gui
                 binIndices[i] = i;
             }
         }
+        UpdateResolution();
         if(setAxisFitAfterUpdate) setAxisFit = true;
     } //End UpdateData complex<float>
 
-    void PowerSpectrum::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void PowerSpectrum::ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
@@ -324,7 +327,7 @@ namespace gui
         currentSampleIndexStr = std::to_string(currentSampleIndex);
         if(gui::InputStrAndEvaluateToInt("##psdsampleIndexStr",currentSampleIndexStr))
         {         
-            currentSampleIndex = std::stoi(currentSampleIndexStr);
+            currentSampleIndex = std::stoll(currentSampleIndexStr);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;       
@@ -335,7 +338,7 @@ namespace gui
         samplesPerRowStr = std::to_string(samplesPerRow);
         if(gui::InputStrAndEvaluateToInt("##psdsamplesPerRowStr",samplesPerRowStr))
         {
-            samplesPerRow = std::stoi(samplesPerRowStr);
+            samplesPerRow = std::stoll(samplesPerRowStr);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             
@@ -343,6 +346,15 @@ namespace gui
         }  
         ImGui::Separator();
         ImGui::Text("Spectral parameters");
+        if(transformationPower > -3 && rbwHz > 0)
+        {
+            ImGui::TextDisabled("RBW %sHz, %d average%s", formatSIValue(rbwHz, 2).c_str(), numAverages, numAverages == 1 ? "" : "s");
+            if(ImGui::IsItemHovered())
+                ImGui::SetTooltip("Resolution (noise) bandwidth of the window, and the number of\n"
+                                  "50%%-overlapping segments averaged (Welch's method).\n"
+                                  "0 dBFS = full-scale sinusoid. Noise reads 10*log10(RBW) dB\n"
+                                  "below its density in dBFS/Hz.");
+        }
         ImGui::Text("FFT length");
         if (ImGui::Combo("##fftsize", &fftSizeIndex, "64\0""128\0""256\0""512\0""1024\0""2048\0""4096\0""8192\0""16384\0")) {                    
             fftSize = fftSizesList[fftSizeIndex];    
@@ -455,4 +467,20 @@ namespace gui
         ImGui::EndChild();
     }
 
+
+    // Resolution bandwidth and number of averaged segments of the current spectrum
+    void PowerSpectrum::UpdateResolution()
+    {
+        const int64_t len = std::min<int64_t>({static_cast<int64_t>(windowLength), static_cast<int64_t>(fftSize), samplesPerRow});
+        if (len < 1 || samplingRate <= 0) {
+            rbwHz = 0;
+            numAverages = 0;
+            return;
+        }
+        std::vector<float> taps(static_cast<size_t>(len));
+        SetupWindow(windowType, static_cast<int>(len), taps);
+        rbwHz = processing::transforms::EquivalentNoiseBandwidth(taps) * samplingRate / static_cast<double>(len);
+        const int64_t hop = std::max<int64_t>(len / 2, 1);
+        numAverages = static_cast<int>(std::min<int64_t>((samplesPerRow - len) / hop + 1, 1 << 30));
+    }
 }

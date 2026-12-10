@@ -164,3 +164,130 @@ TEST_CASE("Sample source ids are unique")
     for (int i = 0; i < 1000; i++) ids.insert(utils::GetRandomUInt());
     CHECK(ids.size() == 1000);
 }
+
+// ---------------------------------------------------------------------------
+// Power spectrum scaling: 0 dBFS = full-scale sinusoid
+// ---------------------------------------------------------------------------
+namespace
+{
+    float PeakDb(const std::vector<float> &psd) { return *std::max_element(psd.begin(), psd.end()); }
+
+    std::vector<float> RealSine(size_t n, double cyclesPerSample, float amplitude)
+    {
+        std::vector<float> v(n);
+        for (size_t i = 0; i < n; i++)
+            v[i] = amplitude * static_cast<float>(std::cos(2.0 * M_PI * cyclesPerSample * i));
+        return v;
+    }
+}
+
+TEST_CASE("PowerSpectrumWindowLog reads tones in dBFS for every window")
+{
+    using namespace transforms;
+    const unsigned fft = 512;
+    const double f = 37.0 / fft; // on a bin centre
+    for (auto w : {windowing::WINDOW_HAMMING, windowing::WINDOW_HANN, windowing::WINDOW_BLACKMANHARRIS,
+                   windowing::WINDOW_BLACKMANHARRIS7, windowing::WINDOW_FLATTOP}) {
+        CAPTURE(int(w));
+        std::vector<float> psd;
+        auto c = ComplexTone(fft * 8, f);
+        PowerSpectrumWindowLog(c, psd, fft, fft, 1, 1, w);
+        CHECK(PeakDb(psd) == doctest::Approx(0.0).scale(1).epsilon(0.02));
+        CHECK(std::max_element(psd.begin(), psd.end()) - psd.begin() == fft / 2 + 37);
+
+        auto half = ComplexTone(fft * 8, f);
+        for (auto &v : half) v *= 0.5f;
+        PowerSpectrumWindowLog(half, psd, fft, fft, 1, 1, w);
+        CHECK(PeakDb(psd) == doctest::Approx(-6.0206).epsilon(0.005));
+
+        auto r = RealSine(fft * 8, f, 1.0f);
+        PowerSpectrumWindowLog(r, psd, fft, fft, 1, 1, w);
+        // one-sided: read the upper half (positive frequencies)
+        std::vector<float> upper(psd.begin() + fft / 2, psd.end());
+        CHECK(PeakDb(upper) == doctest::Approx(0.0).scale(1).epsilon(0.02));
+    }
+}
+
+TEST_CASE("PowerSpectrumWindowLog: DC, zero padding, short input, upsampling")
+{
+    using namespace transforms;
+    std::vector<float> psd;
+    std::vector<float> dc(4096, 1.0f);
+    PowerSpectrumWindowLog(dc, psd, 256, 256, 1, 1, windowing::WINDOW_HANN);
+    CHECK(psd[128] == doctest::Approx(0.0).scale(1).epsilon(0.01)); // DC of 1 = full scale, not +6 dB
+
+    // Window shorter than the FFT (zero padded): level unchanged
+    auto c = ComplexTone(8192, 16.0 / 256);
+    PowerSpectrumWindowLog(c, psd, 256, 1024, 1, 1, windowing::WINDOW_HANN);
+    REQUIRE(psd.size() == 1024);
+    CHECK(PeakDb(psd) == doctest::Approx(0.0).scale(1).epsilon(0.02));
+
+    // Fewer samples than the window: a shorter window is used, level unchanged
+    auto shortTone = ComplexTone(100, 0.25);
+    PowerSpectrumWindowLog(shortTone, psd, 256, 256, 1, 1, windowing::WINDOW_HANN);
+    CHECK(PeakDb(psd) > -1.5f); // tone between bins of the shorter window: within scalloping loss
+
+    // Empty input does not crash and reports the floor
+    std::vector<std::complex<float>> none;
+    PowerSpectrumWindowLog(none, psd, 256, 256, 1, 1, windowing::WINDOW_HANN);
+    REQUIRE(psd.size() == 256);
+    CHECK(PeakDb(psd) < -200.0f);
+
+    // Upsampled spectrum keeps the tone level
+    for (int up : {2, 4}) {
+        CAPTURE(up);
+        PowerSpectrumWindowLog(c, psd, 256, 256, up, 1, windowing::WINDOW_HANN);
+        REQUIRE(psd.size() == 256u * up);
+        CHECK(PeakDb(psd) == doctest::Approx(0.0).scale(1).epsilon(0.1));
+        PowerSpectrumWindowLog(c, psd, 256, 256, up, 2, windowing::WINDOW_HANN);
+        CHECK(PeakDb(psd) == doctest::Approx(0.0).scale(1).epsilon(0.1));
+    }
+
+    // Squaring a full-scale tone gives a full-scale tone at twice the frequency
+    PowerSpectrumWindowLog(c, psd, 256, 256, 1, 2, windowing::WINDOW_HANN);
+    CHECK(std::max_element(psd.begin(), psd.end()) - psd.begin() == 128 + 32);
+    CHECK(PeakDb(psd) == doctest::Approx(0.0).scale(1).epsilon(0.02));
+}
+
+TEST_CASE("PowerSpectrumWindowLog averages noise like Welch: floor = power * ENBW / L")
+{
+    using namespace transforms;
+    const unsigned L = 256;
+    auto x = RandomComplex(L * 400, 7); // variance 2 (1 per component)
+    std::vector<float> psd;
+    PowerSpectrumWindowLog(x, psd, L, L, 1, 1, windowing::WINDOW_HANN);
+    double mean = 0;
+    for (float v : psd) mean += std::pow(10.0, v / 10.0);
+    mean /= psd.size();
+    std::vector<float> taps(L);
+    windowing::SetupWindow(windowing::WINDOW_HANN, L, taps);
+    const double expected = 2.0 * EquivalentNoiseBandwidth(taps) / L;
+    CHECK(mean == doctest::Approx(expected).epsilon(0.03));
+    CHECK(EquivalentNoiseBandwidth(taps) == doctest::Approx(1.5).epsilon(0.01)); // Hann
+}
+
+TEST_CASE("SpectrogramFFT uses the same dBFS scale")
+{
+    using namespace transforms;
+    const unsigned n = 256;
+    fftwf_complex *in = (fftwf_complex *)fftwf_malloc(n * sizeof(fftwf_complex));
+    fftwf_complex *out = (fftwf_complex *)fftwf_malloc(n * sizeof(fftwf_complex));
+    fftwf_plan plan = fftwf_plan_dft_1d(n, in, out, FFTW_FORWARD, FFTW_ESTIMATE);
+    std::vector<float> taps(n), col;
+    windowing::SetupWindow(windowing::WINDOW_HAMMING, n, taps);
+
+    auto c = ComplexTone(n, 10.0 / n);
+    SpectrogramFFT(c, col, n, n, windowing::WINDOW_HAMMING, plan, in, out, taps);
+    CHECK(PeakDb(col) == doctest::Approx(0.0).scale(1).epsilon(0.02));
+
+    auto r = RealSine(n, 10.0 / n, 1.0f);
+    std::vector<std::complex<float>> rc(r.begin(), r.end());
+    SpectrogramFFT(rc, col, n, n, windowing::WINDOW_HAMMING, plan, in, out, taps, true);
+    CHECK(col[n / 2 + 10] == doctest::Approx(0.0).scale(1).epsilon(0.05));
+    SpectrogramFFT(r, col, n, n, windowing::WINDOW_HAMMING, plan, in, out, taps);
+    CHECK(col[n / 2 + 10] == doctest::Approx(0.0).scale(1).epsilon(0.05));
+
+    fftwf_destroy_plan(plan);
+    fftwf_free(in);
+    fftwf_free(out);
+}
