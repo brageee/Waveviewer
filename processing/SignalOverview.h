@@ -27,7 +27,8 @@ namespace processing
 
     /**
      * Build a min/max envelope of the real part of src in `buckets` buckets,
-     * reading at most about `budget` samples.
+     * reading at most about `budget` samples, in requests of at most `block`
+ * samples when the signal is read whole.
      *
      * A signal no longer than the budget is read whole, in large blocks, so the
      * envelope is exact. A longer one is strided: each bucket is split into
@@ -38,7 +39,8 @@ namespace processing
      * shows the shape of the signal rather than guaranteed peaks.
      */
     template <typename T>
-    Overview BuildOverview(SampleSource<T> &src, int buckets = 2048, int64_t budget = int64_t(1) << 21, int probes = 4)
+    Overview BuildOverview(SampleSource<T> &src, int buckets = 2048, int64_t budget = int64_t(1) << 21, int probes = 4,
+                           int64_t block = int64_t(1) << 20)
     {
         Overview ov;
         ov.total = static_cast<int64_t>(src.Count());
@@ -64,7 +66,7 @@ namespace processing
         if (ov.total <= budget)
         {
             ov.exact = true;
-            const int64_t block = int64_t(1) << 20;
+            block = std::max<int64_t>(block, 1);
             for (int64_t s = 0; s < ov.total; s += block)
             {
                 const int64_t n = std::min(block, ov.total - s);

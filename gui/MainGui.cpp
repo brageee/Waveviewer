@@ -305,6 +305,7 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
 
 MainGui::~MainGui()
 {
+    ShutdownOverview(); // the worker may still be reading a source
     // Plot objects own GL textures: release them while the context exists.
     td.reset();
     psd.reset();
@@ -347,7 +348,12 @@ void MainGui::Render()
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-        Update();
+        {
+            // Sample sources are shared with the overview worker; it reads
+            // between frames.
+            std::lock_guard<std::mutex> lock(SourceMutex());
+            Update();
+        }
         // A held widget (slider drag, open combo) keeps the loop awake even
         // when the mouse is still.
         if (ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left) ||

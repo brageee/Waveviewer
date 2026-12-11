@@ -18,6 +18,7 @@ namespace gui
 
     void TimeDomain::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {    
+        overviewSrc = src;
         numSamples = static_cast<int64_t>(src->Count());
         ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxTimeDomainSamples);
         isReal = src->RealSignal();        
@@ -327,24 +328,25 @@ namespace gui
                 updateXAxis[4] = false;                                     
             }
             
-            if(numWins>0)
-            {
-                if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow, numSamples))
-                {                                                                  
-                    axis.X.Min = currentSampleIndex;
-                    axis.X.Max = axis.X.Min+samplesPerRow;     
-                    updatePlots = true;                              
-                }
-                ImGui::SetNextItemWidth(-1);                    
-                if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
-                {                                                                  
-                    axis.X.Min = currentSampleIndex;
-                    axis.X.Max = axis.X.Min+samplesPerRow;     
-                    updatePlots = true;                              
-                }
-            }                                  
             ImPlot::EndAlignedPlots();
         }
+        // Outside the aligned group: the strip has no axes to align with.
+        if(numWins>0)
+        {
+            if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow, numSamples))
+            {                                                                  
+                axis.X.Min = currentSampleIndex;
+                axis.X.Max = axis.X.Min+samplesPerRow;     
+                updatePlots = true;                              
+            }
+            ImGui::SetNextItemWidth(-1);                    
+            if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
+            {                                                                  
+                axis.X.Min = currentSampleIndex;
+                axis.X.Max = axis.X.Min+samplesPerRow;     
+                updatePlots = true;                              
+            }
+        }                                  
         ImGui::EndChild();
     }
 
