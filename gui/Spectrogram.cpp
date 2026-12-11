@@ -457,6 +457,7 @@ namespace gui
         //map = ImPlotColormap_Greys;
         if (ImPlot::ColormapButton(ImPlot::GetColormapName(map),ImVec2(225,0),map)) {
             map = (map + 1) % ImPlot::GetColormapCount();
+            colormapChanged = true; // MainGui stores the choice in the ini
             // We bust the color cache of our plots so that item colors will
             // resample the new colormap in the event that they have already
             // been created. See documentation in implot.h.

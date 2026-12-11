@@ -33,6 +33,7 @@ struct FileInfo {
 struct Settings {
     std::string defaultPath = "";
     bool updatePath = true;
+    std::string spectrogramColormap = "Viridis"; // ImPlot colormap name
 };
 
 enum DerivationType {

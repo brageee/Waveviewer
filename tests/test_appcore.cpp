@@ -147,6 +147,29 @@ TEST_CASE("LoadSettings creates a default file, SetSettingsPath updates it")
     CHECK(s3.defaultPath == longDir);
 }
 
+TEST_CASE("SetSetting stores the spectrogram colormap and keeps other keys")
+{
+    TempFile ini("colormap.ini");
+    Settings s;
+    REQUIRE(LoadSettings(s, ini.str()));
+    CHECK(s.spectrogramColormap == "Viridis");
+
+    REQUIRE(SetSetting("Spectrogram", "colormap", "Plasma", ini.str()));
+    REQUIRE(SetSettingsPath((std::filesystem::path("d") / "f.cf32").string(), ini.str()));
+    Settings s2;
+    REQUIRE(LoadSettings(s2, ini.str()));
+    CHECK(s2.spectrogramColormap == "Plasma");
+    CHECK(s2.defaultPath == "d");
+
+    // An older ini without the section gets it appended
+    TempFile old("old.ini");
+    old.Write({'[', 'D', ']', '\n', 'p', 'a', 't', 'h', '=', 'x', '\n'});
+    REQUIRE(SetSetting("Spectrogram", "colormap", "Jet", old.str()));
+    std::ifstream in(old.path);
+    std::string all((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(all == "[D]\npath=x\n\n[Spectrogram]\ncolormap=Jet\n");
+}
+
 TEST_CASE("ClampView keeps any requested view valid without overflow")
 {
     const int64_t big = INT64_MAX;

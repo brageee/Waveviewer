@@ -31,7 +31,7 @@ namespace gui
 
         std::vector<std::string> DefaultConfigLines()
         {
-            return {"[Directory settings]", "path=$HOME", "updatePath=False"};
+            return {"[Directory settings]", "path=$HOME", "updatePath=False", "", "[Spectrogram]", "colormap=Viridis"};
         }
 
         bool WriteLines(const std::string &filename, const std::vector<std::string> &lines)
@@ -252,14 +252,14 @@ namespace gui
             for (auto &c : v) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
             settings.updatePath = (v == "true" || v == "1");
         }
+        if (values.count("colormap") && !values["colormap"].empty())
+            settings.spectrogramColormap = values["colormap"];
         return true;
     }
 
-    bool SetSettingsPath(const std::string &path, const std::string &filename)
+    bool SetSetting(const std::string &section, const std::string &key, const std::string &value, const std::string &filename)
     {
-        const std::string dir = fs::path(path).parent_path().string();
         std::vector<std::string> lines;
-        bool found = false;
         {
             std::ifstream file(filename);
             if (!file) {
@@ -272,16 +272,35 @@ namespace gui
                 }
             }
         }
-        for (auto &l : lines) {
-            const size_t eq = l.find('=');
-            if (eq != std::string::npos && Trim(l.substr(0, eq)) == "path") {
-                l = "path=" + dir;
-                found = true;
+        const std::string header = "[" + section + "]";
+        size_t insertAt = std::string::npos; // after the last line of [section]
+        bool inSection = false;
+        for (size_t i = 0; i < lines.size(); i++) {
+            const std::string t = Trim(lines[i]);
+            if (!t.empty() && t[0] == '[') {
+                inSection = (t == header);
+                if (inSection) insertAt = i + 1;
+                continue;
             }
+            const size_t eq = t.find('=');
+            if (eq != std::string::npos && t[0] != '#' && t[0] != ';' && Trim(t.substr(0, eq)) == key) {
+                lines[i] = key + "=" + value;
+                return WriteLines(filename, lines);
+            }
+            if (inSection && !t.empty()) insertAt = i + 1;
         }
-        if (!found)
-            lines.push_back("path=" + dir);
+        if (insertAt == std::string::npos) {
+            if (!lines.empty() && !Trim(lines.back()).empty()) lines.push_back("");
+            lines.push_back(header);
+            insertAt = lines.size();
+        }
+        lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(insertAt), key + "=" + value);
         return WriteLines(filename, lines);
+    }
+
+    bool SetSettingsPath(const std::string &path, const std::string &filename)
+    {
+        return SetSetting("Directory settings", "path", fs::path(path).parent_path().string(), filename);
     }
 
     // ---------------------------------------------------------------------------

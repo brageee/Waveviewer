@@ -411,9 +411,16 @@ void MainGui::Update()
         {
             fileDialogOpen.SetPwd(settings.defaultPath);
             fileDialogSave.SetPwd(settings.defaultPath);
+            const ImPlotColormap map = ImPlot::GetColormapIndex(settings.spectrogramColormap.c_str());
+            if(map >= 0) spectrogram->SetColormap(map); // unknown names keep the default
         }
         loadSettings = false;
     }    
+    if(spectrogram->TakeColormapChanged())
+    {
+        settings.spectrogramColormap = ImPlot::GetColormapName(spectrogram->GetColormap());
+        SetSetting("Spectrogram", "colormap", settings.spectrogramColormap, settingsFile);
+    }
 
     //Open file
     if(argInputFile != "")

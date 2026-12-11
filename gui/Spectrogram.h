@@ -34,6 +34,10 @@ namespace gui
             ~Spectrogram();  
             void Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
             int64_t GetSamplesPerRow() { return samplesPerRow; }
+            ImPlotColormap GetColormap() const { return map; }
+            void SetColormap(ImPlotColormap m) { map = m; }
+            /** True once after the user picked another colormap. */
+            bool TakeColormapChanged() { bool c = colormapChanged; colormapChanged = false; return c; }
 
         private:
             void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
@@ -100,6 +104,7 @@ namespace gui
             WindowType windowType = windowTypeList[windowTypeIndex];
             int windowLength = 256;
             ImPlotColormap map = ImPlotColormap_Viridis;
+            bool colormapChanged = false;  // set when the user picks another colormap
             vd periodicXVals;
             int numPeriodicXVals = 0;
             bool updatePeriodicXVals = false;

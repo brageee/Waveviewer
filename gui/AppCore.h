@@ -37,6 +37,12 @@ namespace gui
     /** Store the directory of `path` as the default path in the config file. */
     bool SetSettingsPath(const std::string &path, const std::string &filename);
 
+    /**
+     * Set key=value in the config file, keeping every other line. A key that
+     * is not there yet is added to [section], which is created if needed.
+     */
+    bool SetSetting(const std::string &section, const std::string &key, const std::string &value, const std::string &filename);
+
     // -----------------------------------------------------------------------
     // View range
     // -----------------------------------------------------------------------
