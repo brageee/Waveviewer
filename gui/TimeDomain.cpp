@@ -132,7 +132,7 @@ namespace gui
                     {
                         ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
-                    if(markers.displayYMarkers && (markers.controlTrace==0 || markers.controlTrace==1))
+                    if(markers.displayYMarkers && markers.controlTrace==0)
                     {
                         ImPlot::DragLineY(markers.YmarkerTD0ID,&markers.YmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD0, ImVec4(1,0,0,1), "M1");
@@ -152,7 +152,7 @@ namespace gui
                         samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
                     }
                     if(axis.X.Max>numSamples) axis.X.Max = numSamples;
-                    if(markers.controlTrace == 0 || markers.controlTrace == 1)
+                    if(markers.controlTrace == 0)
                     {
                         markers.yMarkerRangeMin = axis.Y.Min;
                         markers.yMarkerRangeMax = axis.Y.Max;
@@ -619,50 +619,57 @@ namespace gui
         ImGui::SetNextItemWidth(100);  
         ImGui::Text("Control");
         ImGui::SetNextItemWidth(100);  
-        ImGui::Combo("##controlTrace", &markers.controlTrace, isReal ? "Real\0""Imag\0""AM\0""FM\0""Phase\0" : "I\0""Q\0""AM\0""FM\0""Phase\0");
+        // I and Q share one plot, so they are one control entry. Trace ids
+        // stay 0 real/I, 1 imag/Q, 2 AM, 3 FM, 4 phase; the I/Q entry is 0 and
+        // its filters and y auto-size apply to both I and Q.
+        if(markers.controlTrace == 1) markers.controlTrace = 0;
+        int controlItem = markers.controlTrace == 0 ? 0 : markers.controlTrace - 1;
+        if(ImGui::Combo("##controlTrace", &controlItem, isReal ? "Real\0""AM\0""FM\0""Phase\0" : "I/Q\0""AM\0""FM\0""Phase\0"))
+            markers.controlTrace = controlItem == 0 ? 0 : controlItem + 1;
+        const int trace = markers.controlTrace;
         ImGui::SetNextItemWidth(100.0f);
         ImGui::Text("Filter MA       "); ImGui::SameLine();
         ImGui::SetNextItemWidth(100.0f);
-        if(ImGui::InputInt("##filterma", &filterLenMA[markers.controlTrace]))
+        if(ImGui::InputInt("##filterma", &filterLenMA[trace]))
         {
-            //filterLen[markers.controlTrace] = filterLenTemp;
-            if(filterLenMA[markers.controlTrace]<1) filterLenMA[markers.controlTrace] = 1;
-            if(markers.controlTrace == 0)
+            if(filterLenMA[trace]<1) filterLenMA[trace] = 1;
+            if(trace == 0)
+            {
+                filterLenMA[1] = filterLenMA[0];
                 realMA.reset(filterLenMA[0]);
-            if(markers.controlTrace == 1)
-                imagMA.reset(filterLenMA[1]);
-            if(markers.controlTrace == 2)
+                imagMA.reset(filterLenMA[0]);
+            }
+            if(trace == 2)
                 amMA.reset(filterLenMA[2]);
-            if(markers.controlTrace == 3)
+            if(trace == 3)
                 fmMA.reset(filterLenMA[3]);
-            if(markers.controlTrace == 4)
+            if(trace == 4)
                 phaseMA.reset(filterLenMA[4]);
             updatePlots = true;
-        }      
+        }
         ImGui::SetNextItemWidth(100.0f);
         ImGui::Text("Filter median"); ImGui::SameLine();
         ImGui::SetNextItemWidth(100.0f);
-        if(ImGui::InputInt("##filterlenmed", &filterLenMedian[markers.controlTrace]))
+        if(ImGui::InputInt("##filterlenmed", &filterLenMedian[trace]))
         {
-            //filterLen[markers.controlTrace] = filterLenTemp;
-            if(filterLenMedian[markers.controlTrace]<1) filterLenMedian[markers.controlTrace] = 1;
-            if(markers.controlTrace == 0)
+            if(filterLenMedian[trace]<1) filterLenMedian[trace] = 1;
+            if(trace == 0)
+            {
+                filterLenMedian[1] = filterLenMedian[0];
                 realMedian.reset(filterLenMedian[0]);
-            if(markers.controlTrace == 1)
-                imagMedian.reset(filterLenMedian[1]);
-            if(markers.controlTrace == 2)
+                imagMedian.reset(filterLenMedian[0]);
+            }
+            if(trace == 2)
                 amMedian.reset(filterLenMedian[2]);
-            if(markers.controlTrace == 3)
+            if(trace == 3)
                 fmMedian.reset(filterLenMedian[3]);
-            if(markers.controlTrace == 4)
+            if(trace == 4)
                 phaseMedian.reset(filterLenMedian[4]);
             updatePlots = true;
-        }        
-        // I and Q (traces 0 and 1) share one plot and therefore one y axis.
-        const int resizeIdx = markers.controlTrace == 1 ? 0 : markers.controlTrace;
-        traceResize = resizeY[resizeIdx];
+        }
+        traceResize = resizeY[trace];
         ImGui::Checkbox("Auto-size Y", &traceResize);
-        resizeY[resizeIdx] = traceResize;
+        resizeY[trace] = traceResize;
         ImGui::Separator();
         ImGui::Text("Markers");
         ImGui::Checkbox("X markers", &markers.displayXMarkers);
