@@ -3,7 +3,7 @@
 template<typename T>
 std::type_index SampleSource<T>::SampleType()
 {
-    return typeid(std::complex<float>);
+    return typeid(T);
 }
 
 /*

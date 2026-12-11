@@ -10,8 +10,8 @@
 #include <string>
 #include <map>
 #include <chrono>
-#include <unistd.h>
 #include <memory>
+#include <array>
 
 #include "Fonts/Fonts.h"
 #include "imfilebrowser.h"
@@ -22,7 +22,6 @@
 #include "PowerSpectrum.h"
 #include "Spectrogram.h"
 #include "Scatterplot.h"
-#include "IO.h"
 #include "InputSource.h"
 #include "SampleSource.h"
 #include "AbstractSampleSource.h"
@@ -42,7 +41,12 @@
 
 namespace gui
 {
-    
+    // Idle handling: input callbacks record the time of the last activity so
+    // the render loop can sleep when nothing is happening.
+    void MarkActivity();
+    double LastActivity();
+    void InstallActivityCallbacks(GLFWwindow *window);
+
     class MainGui
     {
         public:
@@ -70,8 +74,8 @@ namespace gui
             void ShowSaveRange();
             void TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src);
             void DeleteSource(std::shared_ptr<AbstractSampleSource> src);
-            void DeleteChildren(std::shared_ptr<AbstractSampleSource> src);
             std::shared_ptr<AbstractSampleSource> FindParent(std::shared_ptr<AbstractSampleSource> child);
+            bool IsInSubtree(std::shared_ptr<AbstractSampleSource> root, std::shared_ptr<AbstractSampleSource> node);
             std::shared_ptr<AbstractSampleSource> FindParentFromSrc(std::shared_ptr<AbstractSampleSource> src1,std::shared_ptr<AbstractSampleSource> src2);
             bool MatchSources(std::shared_ptr<AbstractSampleSource> src1, std::shared_ptr<AbstractSampleSource> src2);
 
@@ -84,7 +88,8 @@ namespace gui
             // Settings
             Settings settings;
             bool loadSettings = true;
-            std::string settingsFile = "../build/waveviewer.ini";
+            std::string settingsFile;   // set from ConfigDir() in the constructor
+            std::string imguiIniFile;   // must outlive ImGui (io.IniFilename points into it)
 
             //File dialogs etc
             std::string argInputFile = "";
@@ -104,13 +109,21 @@ namespace gui
             bool deriveSignal = false;
             DerivationType derivationType = REAL;
 
-            //X,Y markers
-            Markers markers;
+            //X,Y markers, one set per tab (indexed by plotType): each tab has
+            //its own axes (samples, Hz, I/Q), so sharing them made no sense.
+            std::array<Markers, 4> viewMarkers;
+            Markers &CurrentMarkers() { return viewMarkers[(plotType >= 0 && plotType < 4) ? plotType : 0]; }
 
             //Misc
             bool showError = false;
             std::string errorMsg = "";
             bool closeApp = false;
+            // Render loop
+            bool lowPowerIdle = true;      // sleep when idle (View menu)
+            bool showFrameTime = false;
+            double lastFrameMs = 0.0;
+            int pendingFrames = 3;         // frames to render regardless of input
+            static constexpr double kActiveSeconds = 0.3; // full-rate rendering after input
             bool reconfigureFile = false;
             bool parseFile = false;
             bool inputConfigured = true;
@@ -121,6 +134,7 @@ namespace gui
             bool reconfigure = false;
             bool deriveTrace = false;
             bool showDeletePlotWindow = false;
+            std::shared_ptr<AbstractSampleSource> deleteTarget = nullptr; // signal chosen in "Delete signal"
             bool deleteSrc = false;
             bool showFreqShiftWindow = false;
             bool showResampleWindow = false;
@@ -150,17 +164,17 @@ namespace gui
             bool saveConfigured = false;
             std::string outFilename; 
             int rangeType = 0;
-            int rangeMin;
-            int rangeMax;
+            int64_t rangeMin = 0;
+            int64_t rangeMax = -1;
             
 
             //Plot specific things
-            TimeDomain* td = new TimeDomain();
-            PowerSpectrum* psd = new PowerSpectrum();
-            Spectrogram* spectrogram = new Spectrogram();
-            Scatterplot* scatterplot = new Scatterplot();
+            std::unique_ptr<TimeDomain> td = std::make_unique<TimeDomain>();
+            std::unique_ptr<PowerSpectrum> psd = std::make_unique<PowerSpectrum>();
+            std::unique_ptr<Spectrogram> spectrogram = std::make_unique<Spectrogram>();
+            std::unique_ptr<Scatterplot> scatterplot = std::make_unique<Scatterplot>();
 
-            int currentSampleIndex = 0;
+            int64_t currentSampleIndex = 0;
             int prevPlotType = 0; //0 Time domain, 1 power spectrum, 2 spectrogram, 3 scatter plot etc
             int plotType = 0;
 

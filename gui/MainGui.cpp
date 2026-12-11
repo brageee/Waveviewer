@@ -1,4 +1,6 @@
 #include "MainGui.h"
+#include "Overview.h"
+#include "AppIcon.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
@@ -12,7 +14,40 @@ using namespace gui;
 
 static void glfw_error_callback(int error, const char *description)
 {
+
     fprintf(stderr, "GLFW Error %d: %s\n", error, description);
+}
+
+namespace
+{
+    double g_lastActivity = 0.0;
+    void OnCursorPos(GLFWwindow *, double, double) { gui::MarkActivity(); }
+    void OnMouseButton(GLFWwindow *, int, int, int) { gui::MarkActivity(); }
+    void OnScroll(GLFWwindow *, double, double) { gui::MarkActivity(); }
+    void OnKey(GLFWwindow *, int, int, int, int) { gui::MarkActivity(); }
+    void OnChar(GLFWwindow *, unsigned int) { gui::MarkActivity(); }
+    void OnFocus(GLFWwindow *, int) { gui::MarkActivity(); }
+    void OnCursorEnter(GLFWwindow *, int) { gui::MarkActivity(); }
+    void OnSize(GLFWwindow *, int, int) { gui::MarkActivity(); }
+    void OnRefresh(GLFWwindow *) { gui::MarkActivity(); }
+    void OnDrop(GLFWwindow *, int, const char **) { gui::MarkActivity(); }
+}
+
+void gui::MarkActivity() { g_lastActivity = glfwGetTime(); }
+double gui::LastActivity() { return g_lastActivity; }
+
+void gui::InstallActivityCallbacks(GLFWwindow *window)
+{
+    glfwSetCursorPosCallback(window, OnCursorPos);
+    glfwSetMouseButtonCallback(window, OnMouseButton);
+    glfwSetScrollCallback(window, OnScroll);
+    glfwSetKeyCallback(window, OnKey);
+    glfwSetCharCallback(window, OnChar);
+    glfwSetWindowFocusCallback(window, OnFocus);
+    glfwSetCursorEnterCallback(window, OnCursorEnter);
+    glfwSetWindowSizeCallback(window, OnSize);
+    glfwSetWindowRefreshCallback(window, OnRefresh);
+    glfwSetDropCallback(window, OnDrop);
 }
 
 ImVec2 MainGui::GetWindowSize() const
@@ -79,9 +114,9 @@ void MainGui::StyeColorsApp()
     colors[ImGuiCol_ResizeGripActive] = active;
     colors[ImGuiCol_Tab] = ImVec4(1.00f, 1.00f, 1.00f, 0.02f);
     colors[ImGuiCol_TabHovered] = accent_light;
-    colors[ImGuiCol_TabActive] = accent_dark;
-    colors[ImGuiCol_TabUnfocused] = ImVec4(0.24f, 0.23f, 0.29f, 1.00f);
-    colors[ImGuiCol_TabUnfocusedActive] = active;
+    colors[ImGuiCol_TabSelected] = accent_dark;
+    colors[ImGuiCol_TabDimmed] = ImVec4(0.24f, 0.23f, 0.29f, 1.00f);
+    colors[ImGuiCol_TabDimmedSelected] = active;
     colors[ImGuiCol_PlotLines] = accent_light;
     colors[ImGuiCol_PlotLinesHovered] = active;
     colors[ImGuiCol_PlotHistogram] = accent_light;
@@ -93,7 +128,7 @@ void MainGui::StyeColorsApp()
     colors[ImGuiCol_TableRowBgAlt] = ImVec4(1.00f, 1.00f, 1.00f, 0.02f);
     colors[ImGuiCol_TextSelectedBg] = accent_light;
     colors[ImGuiCol_DragDropTarget] = attention;
-    colors[ImGuiCol_NavHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
+    colors[ImGuiCol_NavCursor] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
     colors[ImGuiCol_NavWindowingHighlight] = ImVec4(1.00f, 1.00f, 1.00f, 0.70f);
     colors[ImGuiCol_NavWindowingDimBg] = ImVec4(0.80f, 0.80f, 0.80f, 0.20f);
     colors[ImGuiCol_ModalWindowDimBg] = ImVec4(1.00f, 0.98f, 0.95f, 0.73f);
@@ -110,7 +145,6 @@ void MainGui::StyeColorsApp()
     pcolors[ImPlotCol_Selection] = attention;
     pcolors[ImPlotCol_Crosshairs] = colors[ImGuiCol_Text];
 
-    ImPlot::GetStyle().DigitalBitHeight = 20;
 
     auto &pstyle = ImPlot::GetStyle();
     pstyle.PlotPadding = pstyle.LegendPadding = {12, 12};
@@ -184,15 +218,20 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
     //GLFWimage images[2];
     //images[0] = load_icon("my_icon.png");
     //images[1] = load_icon("my_icon_small.png");
-    GLFWimage images[1]; 
-    images[0].pixels = stbi_load("../gui/Images/scatter.png", &images[0].width, &images[0].height, 0, 4); //rgba channels 
-    glfwSetWindowIcon(Window, 1, images); 
-    stbi_image_free(images[0].pixels);
+    GLFWimage images[1] = {};
+    images[0].pixels = stbi_load_from_memory(kAppIconPng, static_cast<int>(kAppIconPng_size),
+                                             &images[0].width, &images[0].height, nullptr, 4); // rgba
+    if (images[0].pixels != nullptr)
+    {
+        glfwSetWindowIcon(Window, 1, images);
+        stbi_image_free(images[0].pixels);
+    }
 
     // Setup Dear ImGui context
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImPlot::CreateContext();
+    InstallActivityCallbacks(Window);
     ImGui_ImplGlfw_InitForOpenGL(Window, true);
     ImGui_ImplOpenGL3_Init(glsl_version);
 
@@ -209,6 +248,9 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
     }
 
     ImGuiIO &io = ImGui::GetIO();
+    settingsFile = ConfigDir() + "/waveviewer.ini";
+    imguiIniFile = ConfigDir() + "/imgui.ini";
+    io.IniFilename = imguiIniFile.c_str();
 
     //io.DeltaTime = 10;
 
@@ -263,6 +305,12 @@ MainGui::MainGui(std::string title, int w, int h, std::string inputFile)
 
 MainGui::~MainGui()
 {
+    ShutdownOverview(); // the worker may still be reading a source
+    // Plot objects own GL textures: release them while the context exists.
+    td.reset();
+    psd.reset();
+    spectrogram.reset();
+    scatterplot.reset();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImPlot::DestroyContext();
@@ -273,18 +321,44 @@ MainGui::~MainGui()
 
 void MainGui::Render()
 {
-    chrono::system_clock::time_point now;
-    chrono::system_clock::time_point procTime;
-    // Main loop
+    MarkActivity();
     while (!glfwWindowShouldClose(Window))
     {
-        now = chrono::system_clock::now();
-        glfwPollEvents();
+        // Event-driven loop: render at full rate only while something is
+        // happening (input in the last kActiveSeconds, or a plot update was
+        // requested); otherwise sleep in glfwWaitEventsTimeout. Any input
+        // event wakes the loop immediately through the activity callbacks.
+        if (glfwGetWindowAttrib(Window, GLFW_ICONIFIED)) {
+            glfwWaitEvents();
+            continue;
+        }
+        const bool busy = !lowPowerIdle || pendingFrames > 0 ||
+                          glfwGetTime() - LastActivity() < kActiveSeconds;
+        if (busy) {
+            glfwPollEvents();
+        } else {
+            // Keep a text cursor blinking while typing; otherwise ~1 fps.
+            glfwWaitEventsTimeout(ImGui::GetIO().WantTextInput ? 0.5 : 1.0);
+        }
+        if (pendingFrames > 0)
+            pendingFrames--;
+
+        const double frameStart = glfwGetTime();
         // Start the Dear ImGui frame
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
-        Update();
+        {
+            // Sample sources are shared with the overview worker; it reads
+            // between frames.
+            std::lock_guard<std::mutex> lock(SourceMutex());
+            Update();
+        }
+        // A held widget (slider drag, open combo) keeps the loop awake even
+        // when the mouse is still.
+        if (ImGui::IsAnyItemActive() || ImGui::IsMouseDown(ImGuiMouseButton_Left) ||
+            ImGui::IsMouseDown(ImGuiMouseButton_Right))
+            MarkActivity();
         // Rendering
         ImGui::Render();
         int display_w, display_h;
@@ -293,13 +367,12 @@ void MainGui::Render()
         glClearColor(ClearColor.x, ClearColor.y, ClearColor.z, ClearColor.w);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        lastFrameMs = 1000.0 * (glfwGetTime() - frameStart); // CPU time, excluding vsync wait
+        // A slow frame (heavy processing) may have outlasted the activity
+        // window; draw a couple more so the layout settles.
+        if (lastFrameMs > 1000.0 * kActiveSeconds)
+            pendingFrames = 2;
         glfwSwapBuffers(Window);
-        procTime = chrono::system_clock::now();
-        chrono::duration<double, milli> delta = procTime-now;
-        //cout << "Millisec per update " << delta.count() << endl;
-        //double restTime = 100 - delta.count();
-        //if(restTime>0)
-        //    usleep(restTime*1000);
     }
 }
 
@@ -319,10 +392,18 @@ void MainGui::Update()
             ImGui::MenuItem("Close", NULL, &closeApp);
             ImGui::EndMenu();
         }
+        if(ImGui::BeginMenu("View"))
+        {
+            ImGui::MenuItem("Low-power idle", NULL, &lowPowerIdle);
+            ImGui::MenuItem("Show frame time", NULL, &showFrameTime);
+            ImGui::EndMenu();
+        }
+        if(showFrameTime)
+            ImGui::Text("  %.1f ms/frame (CPU)  %.0f fps", lastFrameMs, ImGui::GetIO().Framerate);
         ImGui::EndMenuBar();
     } 
     if(closeApp)
-        exit(1);
+        glfwSetWindowShouldClose(Window, GLFW_TRUE);
 
     if(loadSettings)
     {
@@ -330,9 +411,16 @@ void MainGui::Update()
         {
             fileDialogOpen.SetPwd(settings.defaultPath);
             fileDialogSave.SetPwd(settings.defaultPath);
+            const ImPlotColormap map = ImPlot::GetColormapIndex(settings.spectrogramColormap.c_str());
+            if(map >= 0) spectrogram->SetColormap(map); // unknown names keep the default
         }
         loadSettings = false;
     }    
+    if(spectrogram->TakeColormapChanged())
+    {
+        settings.spectrogramColormap = ImPlot::GetColormapName(spectrogram->GetColormap());
+        SetSetting("Spectrogram", "colormap", settings.spectrogramColormap, settingsFile);
+    }
 
     //Open file
     if(argInputFile != "")
@@ -374,7 +462,7 @@ void MainGui::Update()
     //Parse file if opened new file
     if(parseFile && fileinfo.supportedFormat)
     {          
-        derivationType = INPUT;
+        derivationType = INPUT_SOURCE;
         deriveSignal = true;
     }
 
@@ -437,12 +525,12 @@ void MainGui::Update()
     if (ImGui::BeginTable("Upper", 2, flags2))
     {
         ImGui::TableSetupColumn("Tree", ImGuiTableColumnFlags_NoHide);
-        ImGui::TableSetupColumn("Markers", ImGuiTableColumnFlags_WidthFixed,  ImGui::GetWindowContentRegionWidth()* 0.7f);
+        ImGui::TableSetupColumn("Markers", ImGuiTableColumnFlags_WidthFixed,  ImGui::GetContentRegionAvail().x* 0.7f);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        //ImGui::BeginChild("fileinfo", ImVec2(ImGui::GetWindowContentRegionWidth() * 0.3f, ImGui::GetWindowHeight()*0.15f));
+        //ImGui::BeginChild("fileinfo", ImVec2(ImGui::GetContentRegionAvail().x * 0.3f, ImGui::GetWindowHeight()*0.15f));
         ImGui::Text("%s", fileinfo.filename.data());                        
-        if(showTree)
+        if(showTree && rootSampleSource != nullptr)
         {
             //static ImGuiTableFlags flags = ImGuiTableFlags_BordersV | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoBordersInBody;
             static ImGuiTableFlags flags = ImGuiTableFlags_Resizable | ImGuiTableFlags_RowBg | ImGuiTableFlags_NoBordersInBody;
@@ -459,7 +547,7 @@ void MainGui::Update()
         }
         //ImGui::Text("FPS: %.2f", ImGui::GetIO().Framerate);        
         ImGui::TableNextColumn();
-        if(markers.displayXMarkers || markers.displayYMarkers) ShowMarkerTable();
+        if((CurrentMarkers().displayXMarkers || CurrentMarkers().displayYMarkers) && currentSampleSource != nullptr) ShowMarkerTable();
         ImGui::EndTable();
     }
     
@@ -476,7 +564,7 @@ void MainGui::Update()
                 plotType = 0;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                td->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                td->Update(currentSampleSource, currentSampleIndex, viewMarkers[0], updatePlots);
                 prevPlotType = 0;
                 ImGui::EndTabItem();
             }
@@ -485,7 +573,7 @@ void MainGui::Update()
                 plotType = 1;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                psd->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                psd->Update(currentSampleSource, currentSampleIndex, viewMarkers[1], updatePlots);
                 prevPlotType = 1;
                 ImGui::EndTabItem();
             }
@@ -495,7 +583,7 @@ void MainGui::Update()
                 plotType = 2;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                spectrogram->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                spectrogram->Update(currentSampleSource, currentSampleIndex, viewMarkers[2], updatePlots);
                 prevPlotType = 2;
                 ImGui::EndTabItem();
             }
@@ -505,7 +593,7 @@ void MainGui::Update()
                 plotType = 3;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                scatterplot->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                scatterplot->Update(currentSampleSource, currentSampleIndex, viewMarkers[3], updatePlots);
                 prevPlotType = 3;
                 ImGui::EndTabItem();
             }
@@ -634,7 +722,7 @@ void MainGui::TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src
             {
                 deriveSignalSource = src;
                 derivationType = src->GetSourceType();
-                if(derivationType == INPUT)
+                if(derivationType == INPUT_SOURCE)
                 {
                     reconfigureFile = true;
                 } else if(derivationType == FREQSHIFT)
@@ -663,6 +751,7 @@ void MainGui::TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src
         }
         if(ImGui::MenuItem("Delete signal"))
         {
+            deleteTarget = src;
             showDeletePlotWindow = true;
             showPopup = true;
         }
@@ -672,6 +761,7 @@ void MainGui::TreeStructureContextMenu(std::shared_ptr<AbstractSampleSource> src
 
 void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
 {
+    ImGui::PushID(static_cast<int>(src->GetID()));
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     if(src->subscriberCount()>0)
@@ -687,7 +777,7 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
             if (ImGui::Selectable(_s.c_str()))//, currentSampleSource->GetID() == src->GetID()))//, ImGuiSelectableFlags_AllowDoubleClick))
             {
                 //std::cout << "Current sample source: " << src->GetName() << src->GetID() << std::endl;
-                if(currentSampleSource->GetID() != src->GetID())
+                if(currentSampleSource == nullptr || currentSampleSource->GetID() != src->GetID())
                     updatePlots = true;
                 currentSampleSource = src;
                 
@@ -713,7 +803,7 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
         if (ImGui::Selectable(_s.c_str()))//, currentSampleSource->GetID() == src->GetID()))//, ImGuiSelectableFlags_AllowDoubleClick))
         {
             //std::cout << "Current sample source: " << src->GetName() << src->GetID() << std::endl;
-            if(currentSampleSource->GetID() != src->GetID())
+            if(currentSampleSource == nullptr || currentSampleSource->GetID() != src->GetID())
                 updatePlots = true;
             currentSampleSource = src;
         } 
@@ -726,10 +816,12 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(std::to_string(src->Count()).c_str());
     }    
+    ImGui::PopID();
 }
 
 void MainGui::ShowMarkerTable()
 {
+    Markers &markers = CurrentMarkers();
     int numColumns = 0;
     if(markers.displayXMarkers) numColumns++;
     if(markers.displayYMarkers) numColumns++;
@@ -741,55 +833,56 @@ void MainGui::ShowMarkerTable()
         if(markers.displayYMarkers) ImGui::TableSetupColumn("Ymarker", ImGuiTableColumnFlags_WidthFixed, TEXT_BASE_WIDTH * 80.0f);
         ImGui::TableNextColumn();
         //ImGui::TableNextRow();
-        //ImGui::BeginChild("Markertable",ImVec2(ImGui::GetWindowContentRegionWidth() * 0.3f, ImGui::GetWindowHeight()*0.15f));        
+        //ImGui::BeginChild("Markertable",ImVec2(ImGui::GetContentRegionAvail().x * 0.3f, ImGui::GetWindowHeight()*0.15f));        
         ImGuiTableFlags markertableflags = ImGuiTableFlags_Borders;// | ImGuiTableFlags_RowBg;
         if(markers.displayXMarkers)
         {
-            if (ImGui::BeginTable("Xmarkers", 4, markertableflags))
+            // Column meaning follows the tab: time domain and spectrogram
+            // have x in samples, the power spectrum in Hz, the scatter plot in I.
+            const bool xInSamples = plotType == 0 || plotType == 2;
+            const bool xInHz = plotType == 1;
+            const double rate = currentSampleSource->Rate();
+            const int xCols = xInSamples ? 4 : (xInHz ? 3 : 2);
+            if (ImGui::BeginTable("Xmarkers", xCols, markertableflags))
             {
                 ImGui::TableSetupColumn("X markers");
-                ImGui::TableSetupColumn("Samples");
-                ImGui::TableSetupColumn("Time (sec)");
-                ImGui::TableSetupColumn("1/Time");
+                if(xInSamples)
+                {
+                    ImGui::TableSetupColumn("Samples");
+                    ImGui::TableSetupColumn("Time (sec)");
+                    ImGui::TableSetupColumn("1/Time");
+                }
+                else if(xInHz)
+                {
+                    ImGui::TableSetupColumn("Frequency (Hz)");
+                    ImGui::TableSetupColumn("1/Freq (sec)");
+                }
+                else
+                    ImGui::TableSetupColumn("I");
                 ImGui::TableHeadersRow();
-                //Marker 0
-                ImGui::TableNextColumn();
-                ImGui::Text("M1");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD0);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD0/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (markers.XmarkerTD0 == 0) ? 0 : currentSampleSource->Rate()/markers.XmarkerTD0);
-                //Marker 1
-                ImGui::TableNextColumn();
-                ImGui::Text("M2");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD1);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD1/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (markers.XmarkerTD1 == 0) ? 0 : currentSampleSource->Rate()/markers.XmarkerTD1);
-                //Diff
-                float diffx = markers.XmarkerTD1-markers.XmarkerTD0;
-                ImGui::TableNextColumn();
-                ImGui::Text("Diff");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", diffx);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", diffx/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (diffx == 0) ? 0 : currentSampleSource->Rate()/diffx);
-                //Center
-                float centerx = (markers.XmarkerTD1+markers.XmarkerTD0)/2;
-                ImGui::TableNextColumn();
-                ImGui::Text("Center");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", centerx);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", centerx/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (centerx == 0) ? 0 : currentSampleSource->Rate()/centerx);                
+                auto row = [&](const char *name, double v)
+                {
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(name);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.4f", v);
+                    if(xInSamples)
+                    {
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%.4f", v/rate);
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%.4f", (v == 0) ? 0 : rate/v);
+                    }
+                    else if(xInHz)
+                    {
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%.6g", (v == 0) ? 0 : 1.0/v);
+                    }
+                };
+                row("M1", markers.XmarkerTD0);
+                row("M2", markers.XmarkerTD1);
+                row("Diff", markers.XmarkerTD1-markers.XmarkerTD0);
+                row("Center", (markers.XmarkerTD1+markers.XmarkerTD0)/2);
                 ImGui::EndTable();
             }            
         }
@@ -800,7 +893,8 @@ void MainGui::ShowMarkerTable()
             if (ImGui::BeginTable("Ymarkers", 2, markertableflags))
             {                
                 ImGui::TableSetupColumn("Y markers");
-                ImGui::TableSetupColumn("Values");                
+                static const char *yUnits[4] = {"Value", "Power", "Frequency (Hz)", "Q"};
+                ImGui::TableSetupColumn(yUnits[(plotType >= 0 && plotType < 4) ? plotType : 0]);
                 ImGui::TableHeadersRow();
                 //Marker 0
                 ImGui::TableNextColumn();
@@ -866,8 +960,11 @@ void MainGui::ShowSaveRange()
             }
         else if(rangeType == 1)
         {
-            rangeMin = markers.XmarkerTD0;
-            rangeMax = markers.XmarkerTD1;
+            // Spectrogram x markers are in samples too; other tabs' x axes
+            // are not, so use the time-domain markers for them.
+            const Markers &m = plotType == 2 ? viewMarkers[2] : viewMarkers[0];
+            rangeMin = std::min(m.XmarkerTD0, m.XmarkerTD1);
+            rangeMax = std::max(m.XmarkerTD0, m.XmarkerTD1);
         }
         else if (rangeType == 2)
         {
@@ -879,8 +976,8 @@ void MainGui::ShowSaveRange()
             rangeMax = -1;
         }
         if(rangeType != 2) ImGui::BeginDisabled();
-        ImGui::InputInt("Min", &rangeMin);
-        ImGui::InputInt("Max", &rangeMax);
+        gui::InputInt64("Min", &rangeMin);
+        gui::InputInt64("Max", &rangeMax);
         if(rangeType != 2) ImGui::EndDisabled();
         
         if (ImGui::Button("OK"))
@@ -906,109 +1003,93 @@ void MainGui::ShowSaveRange()
     }
 }
 
+namespace {
+// A parent owns its children (subscribers set) and every child owns its
+// parent (SampleProc::src), so a subtree is a ring of shared_ptrs that never
+// frees itself. Unsubscribe bottom-up to break the rings before dropping it.
+void ReleaseTree(const std::shared_ptr<AbstractSampleSource> &src)
+{
+    if(src == nullptr)
+        return;
+    for(auto &child : src->GetSubscribers())
+    {
+        ReleaseTree(child);
+        src->unsubscribe(child);
+    }
+}
+
+// Write samples [first, first+count) of src to ob as raw native floats, in
+// blocks of src.GetSaveSize() samples. Returns false if a block could not be read.
+template<typename T>
+bool WriteSamples(SampleSource<T> &src, std::ofstream &ob, size_t first, size_t count)
+{
+    const size_t blockSize = static_cast<size_t>(std::max(1, src.GetSaveSize()));
+    size_t pos = first;
+    const size_t end = first + count;
+    while (pos < end)
+    {
+        const size_t length = std::min(blockSize, end - pos);
+        auto samples = src.GetSamples(pos, length);
+        if (samples == nullptr)
+            return false;
+        ob.write(reinterpret_cast<const char*>(samples->data()), static_cast<std::streamsize>(length * sizeof(T)));
+        pos += length;
+    }
+    return true;
+}
+}
+
 void MainGui::SaveSignal()
 {
-    std::ofstream ob (outFilename, std::ios::out|std::ios::binary|std::ios::ate);
-    int numSamples = (rangeMax < 0) ? deriveSignalSource->Count() : rangeMax-rangeMin;    
-    if(!deriveSignalSource->RealSignal())
-    {
-        int sampleSize = 8; //complex<float>        
-        if(derivationType == FREQSHIFT)
-        {
-            //Special case where we want to keep phase reference through save operation
-            std::shared_ptr<FreqShift<std::complex<float>>> concrete = std::dynamic_pointer_cast<FreqShift<std::complex<float>>>(deriveSignalSource);
-            concrete->KeepPhaseReference(true);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1;        
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-            concrete->KeepPhaseReference(false);
-        } else
-        {
-            std::shared_ptr<SampleSource<std::complex<float>>> concrete = std::dynamic_pointer_cast<SampleSource<std::complex<float>>>(deriveSignalSource);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1;        
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-        }
-        
-    } else
-    {
-        int sampleSize = 4; //float
-        if(derivationType == FREQSHIFT)
-        {
-            //Special case where we want to keep phase reference through save operation
-            std::shared_ptr<FreqShift<float>> concrete = std::dynamic_pointer_cast<FreqShift<float>>(deriveSignalSource);
-            concrete->KeepPhaseReference(true);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1; 
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-            concrete->KeepPhaseReference(false);
-        } else
-        {        
-            std::shared_ptr<SampleSource<float>> concrete = std::dynamic_pointer_cast<SampleSource<float>>(deriveSignalSource);
-            int numBlocks;
-            if(numSamples == concrete->GetSaveSize())
-                numBlocks = 1;
-            else
-                numBlocks = numSamples / concrete->GetSaveSize() + 1; 
-            int start = rangeMin;
-            for (size_t i = 0; i < numBlocks; i++)
-            {
-                int length = std::min(concrete->GetSaveSize(), numSamples);
-                auto samples = concrete->GetSamples(start, length);
-                start += length;
-                numSamples -= length;
-                ob.write(reinterpret_cast<const char*>(samples->data()), length*sampleSize);
-            }
-        }
-    }
-    ob.close();
     saveConfigured = false;
+    if (deriveSignalSource == nullptr)
+        return;
+
+    // Clamp the requested range to the signal ([0, -1] means "everything").
+    const int64_t total = static_cast<int64_t>(deriveSignalSource->Count());
+    int64_t first = std::max<int64_t>(0, std::min<int64_t>(rangeMin, rangeMax < 0 ? rangeMin : rangeMax));
+    int64_t last = (rangeMax < 0) ? total : std::max<int64_t>(rangeMin, rangeMax);
+    first = std::min(first, total);
+    last = std::min(last, total);
+    if (last <= first)
+    {
+        std::cerr << "SaveSignal: empty range" << std::endl;
+        return;
+    }
+
+    std::ofstream ob(outFilename, std::ios::out | std::ios::binary | std::ios::trunc);
+    if (!ob.is_open())
+    {
+        std::cerr << "SaveSignal: could not open '" << outFilename << "'" << std::endl;
+        return;
+    }
+
+    // Processing blocks are stateless with respect to position, so saving in
+    // blocks gives exactly the same samples as one large request.
+    bool ok;
+    if (!deriveSignalSource->RealSignal())
+        ok = WriteSamples(*std::dynamic_pointer_cast<SampleSource<std::complex<float>>>(deriveSignalSource), ob,
+                          static_cast<size_t>(first), static_cast<size_t>(last - first));
+    else
+        ok = WriteSamples(*std::dynamic_pointer_cast<SampleSource<float>>(deriveSignalSource), ob,
+                          static_cast<size_t>(first), static_cast<size_t>(last - first));
+    if (!ok)
+        std::cerr << "SaveSignal: failed to read samples" << std::endl;
+    ob.close();
 }
 
 void MainGui::DeriveSignal()
 {   
-    if(derivationType == INPUT)
+    if(derivationType == INPUT_SOURCE)
     {
+        ReleaseTree(rootSampleSource); // the previous file's tree would otherwise leak
         if(IsComplex(fileinfo.datatype))
-        {                
+        {
             auto inputSource = std::make_shared<InputSource<std::complex<float>>>();
             inputSource->SetName("Input");
             inputSource->SetRate(fileinfo.sampleRate);         
             inputSource->SetReconfigure(true);
-            inputSource->SetSourceType(INPUT);
+            inputSource->SetSourceType(INPUT_SOURCE);
             size_t size = inputSource->OpenFile(fileinfo);
             currentSampleSource = inputSource;    
             rootSampleSource = inputSource;            
@@ -1020,7 +1101,7 @@ void MainGui::DeriveSignal()
             inputSource->SetRealSignal(true);
             inputSource->SetRate(fileinfo.sampleRate);   
             inputSource->SetReconfigure(true);
-            inputSource->SetSourceType(INPUT);             
+            inputSource->SetSourceType(INPUT_SOURCE);             
             size_t size = inputSource->OpenFile(fileinfo);
             currentSampleSource = inputSource;
             rootSampleSource = inputSource;     
@@ -1313,7 +1394,8 @@ void MainGui::DeriveSignal()
 
 void MainGui::ReconfigureSignal()
 {
-    if(derivationType == INPUT)
+    InvalidateOverview(); // the signal's samples change
+    if(derivationType == INPUT_SOURCE)
     {
 
     }
@@ -1395,7 +1477,7 @@ void MainGui::HandlePopups()
     if(!inputConfigured || reconfigureFile)
     {            
         ImGui::OpenPopup("Config");            
-        ImGui::SetNextWindowSize(ImVec2(static_cast<float>(500), static_cast<float>(250)));//,ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(560.0f, 0.0f)); // height fits the content (metadata varies)
         if (ImGui::BeginPopupModal("Config"))
         {
             ImGui::Text("Configure input file");                
@@ -1408,23 +1490,48 @@ void MainGui::HandlePopups()
             ImGui::SameLine();
             ImGui::RadioButton("8 bit signed integer", &fileinfo.sampleType, 0); ImGui::SameLine();                                   
             ImGui::RadioButton("16 bit integer", &fileinfo.sampleType, 1); ImGui::SameLine();                
-            ImGui::RadioButton("32 bit float", &fileinfo.sampleType, 2);               
+            ImGui::RadioButton("32 bit float", &fileinfo.sampleType, 2);
+            ImGui::Dummy(ImVec2(ImGui::CalcTextSize("Sample type").x, 0.0f)); ImGui::SameLine();
+            ImGui::RadioButton("8 bit unsigned integer", &fileinfo.sampleType, 4); ImGui::SameLine();
+            ImGui::RadioButton("64 bit float", &fileinfo.sampleType, 3);
             //Endianness e = LITTLE_ENDIAN;                
             ImGui::Text("Byte order");
             ImGui::RadioButton("Little endian", &fileinfo.endianness, 0); ImGui::SameLine();
             ImGui::RadioButton("Big endian", &fileinfo.endianness, 1);
             fileinfo.datatype = FileConfigureToDataType(fileinfo.realOrComplex, fileinfo.sampleType, fileinfo.endianness);
-            fileinfo.supportedFormat = IsSupported(fileinfo.datatype);
+            fileinfo.supportedFormat = IsSupported(fileinfo.datatype) && fileinfo.headerError.empty();
             ImGui::Text("Sampling rate");
             ImGui::SameLine();
             ImGui::InputDouble("##samplingrateinput", &fileinfo.sampleRate);
             if(fileinfo.detectedFileType != "") ImGui::TextUnformatted(("Detected file type: " + fileinfo.detectedFileType).c_str());
+            if(fileinfo.dataOffset > 0 || fileinfo.dataLength > 0)
+            {
+                std::string where = "Header: " + std::to_string(fileinfo.dataOffset) + " bytes";
+                const int sampleBytes = getDataTypeByteSize(fileinfo.datatype);
+                if(fileinfo.dataLength > 0 && sampleBytes > 0)
+                    where += ", " + std::to_string(fileinfo.dataLength / static_cast<uint64_t>(sampleBytes)) + " samples";
+                ImGui::TextUnformatted(where.c_str());
+            }
+            if(!fileinfo.metadata.empty() && ImGui::BeginTable("##filemetadata", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
+            {
+                ImGui::TableSetupColumn("##key", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch);
+                for(const auto &kv : fileinfo.metadata)
+                {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn(); ImGui::TextUnformatted(kv.first.c_str());
+                    ImGui::TableNextColumn(); ImGui::TextWrapped("%s", kv.second.c_str());
+                }
+                ImGui::EndTable();
+            }
+            if(!fileinfo.headerError.empty())
+                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", fileinfo.headerError.c_str());
             if (ImGui::Button("Save"))
             {
                 if(!fileinfo.supportedFormat)
                 {
                     showError = true;
-                    errorMsg = "File type is not supported yet!";                
+                    errorMsg = fileinfo.headerError.empty() ? "File type is not supported yet!" : fileinfo.headerError;
                 }                       
                 inputConfigured = true;
                 displayFileDialogOpen = false;                     
@@ -1508,11 +1615,12 @@ void MainGui::HandlePopups()
         if(ImGui::BeginPopupModal("Delete plot"))
         {                
             ImGui::Text("Are you sure you want to delete");
-            ImGui::Text("%s", currentSampleSource->GetName().c_str());                           
+            ImGui::Text("%s", deleteTarget ? deleteTarget->GetName().c_str() : "");                           
             if (ImGui::Button("OK"))
             {               
                 //Delete all children, childrens children etc
-                DeleteSource(currentSampleSource);                
+                if(deleteTarget) DeleteSource(deleteTarget);
+                deleteTarget = nullptr;                
                 showDeletePlotWindow = false;                
                 ImGui::CloseCurrentPopup();                                
             }
@@ -1531,62 +1639,71 @@ void MainGui::HandlePopups()
 
 void MainGui::DeleteSource(std::shared_ptr<AbstractSampleSource> src)
 {
-    DeleteChildren(src);
-       
+    if(src == nullptr)
+        return;
+    const bool currentInSubtree = IsInSubtree(src, currentSampleSource);
+    const bool deriveInSubtree = IsInSubtree(src, deriveSignalSource);
+    if(src != rootSampleSource && FindParent(src) == nullptr)
+        return;
+    ReleaseTree(src);
     if(src == rootSampleSource)
     {
-        //Has no parent
-        src->~AbstractSampleSource();
+        // Dropping the root shared_ptr releases the (now unlinked) tree. (It used
+        // to call the destructor explicitly, which then ran a second time: double free.)
+        rootSampleSource.reset();
         currentSampleSource = nullptr;
-        showTree = false;        
+        deriveSignalSource = nullptr;
+        showTree = false;
     } else
     {
-        //Find parent
         auto parent = FindParent(src);
-        parent->unsubscribe(src); //This also invokes destructor of src    
-        currentSampleSource = parent;
-    }   
+        if(parent == nullptr)
+            return;
+        parent->unsubscribe(src); // releases src and everything derived from it
+        if(currentInSubtree)
+            currentSampleSource = parent;
+        if(deriveInSubtree)
+            deriveSignalSource = nullptr;
+    }
+    updatePlots = true;
 }
 
-void MainGui::DeleteChildren(std::shared_ptr<AbstractSampleSource> src)
+bool MainGui::IsInSubtree(std::shared_ptr<AbstractSampleSource> root, std::shared_ptr<AbstractSampleSource> node)
 {
-    if(src->subscriberCount()>0)
-    {
-        for(auto itr : src->GetSubscribers())
-        {
-            if(itr->subscriberCount()>0)
-                DeleteSource(itr);
-            else  
-            {
-                src->unsubscribe(itr);                
-            }                  
-        }            
-    }
+    if(root == nullptr || node == nullptr)
+        return false;
+    if(root == node)
+        return true;
+    for(auto &child : root->GetSubscribers())
+        if(IsInSubtree(child, node))
+            return true;
+    return false;
 }
 
 std::shared_ptr<AbstractSampleSource> MainGui::FindParent(std::shared_ptr<AbstractSampleSource> child)
 {
+    if(rootSampleSource == nullptr)
+        return nullptr;
     return FindParentFromSrc(rootSampleSource, child);
 }
 
 std::shared_ptr<AbstractSampleSource> MainGui::FindParentFromSrc(std::shared_ptr<AbstractSampleSource> src1,std::shared_ptr<AbstractSampleSource> src2)
-{    
-
+{
     if(MatchSources(src1, src2))
         return src1;
-    else  
-    {  
-        for (auto itr : src1->GetSubscribers())
-        {
-            return FindParentFromSrc(itr, src2);
-        }
+    // Search every branch (it used to give up after the first child).
+    for (auto &itr : src1->GetSubscribers())
+    {
+        auto found = FindParentFromSrc(itr, src2);
+        if(found != nullptr)
+            return found;
     }
     return nullptr;
 }
 
 bool MainGui::MatchSources(std::shared_ptr<AbstractSampleSource> src1, std::shared_ptr<AbstractSampleSource> src2)
-{    
-    for(auto itr : src1->GetSubscribers())
+{
+    for(auto &itr : src1->GetSubscribers())
         if(itr == src2)
             return true;
     return false;

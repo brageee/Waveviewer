@@ -26,14 +26,14 @@ namespace gui
             PowerSpectrum();
             // Destructor.
             ~PowerSpectrum();  
-            void Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            int GetSamplesPerRow() { return samplesPerRow; }
+            void Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            int64_t GetSamplesPerRow() { return samplesPerRow; }
 
         private:
-            void PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            void ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex) ;
-            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex);
+            void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            void ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex) ;
+            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex);
 
             //Power spectrum variables and parameters
             std::string currentSampleIndexStr = ""; // to facility math expressions
@@ -50,11 +50,13 @@ namespace gui
             int upsampleInt = 1;
             bool upsampleBool = false;
             double samplingRate = 0;
-            int numSamples;
+            int64_t numSamples = 0;
             vf binIndices;    
             vf powerWindow;      
             bool setAxisFit = true; 
             bool setAxisFitAfterUpdate = true;
+            bool autoSizeY = true;   // refit Y on every update, as the time domain does
+            bool forceYFit = true;   // one Y fit even when autoSizeY is off (first view, new units)
             ImPlotRect axis;
             vd periodicXVals;
             int numPeriodicXVals = 0;
@@ -75,6 +77,9 @@ namespace gui
             int windowTypeIndex= 0;
             WindowType windowType = windowTypeList[windowTypeIndex];
             int windowLength = 1024;
+            void UpdateResolution();
+            double rbwHz = 0;      // resolution bandwidth of the window
+            int numAverages = 0;   // Welch segments averaged
             bool windowBool = false;
 
     };

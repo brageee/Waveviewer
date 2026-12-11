@@ -1,4 +1,5 @@
 #include "Scatterplot.h"
+#include "Overview.h"
 
 namespace gui
 {
@@ -13,9 +14,11 @@ namespace gui
         
     }
 
-    void Scatterplot::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Scatterplot::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        numSamples = src->Count();    
+        overviewSrc = src;
+        numSamples = static_cast<int64_t>(src->Count());
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);    
         isReal = src->RealSignal();    
         /*ShowControls(currentSampleIndex, markers, updatePlots);
         ImGui::SameLine();
@@ -23,9 +26,9 @@ namespace gui
         */                        
 
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
-        if (ImGui::BeginTable("", 2, flags))
+        if (ImGui::BeginTable("##scatterlayout", 2, flags))
         {
-            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
+            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -45,6 +48,8 @@ namespace gui
                     updatePlots = false;
                 }
                 updateDecimation = true;
+                if(!scale)
+                    setAxisFit = true;
             }
             if(updateDecimation)
             {
@@ -59,24 +64,44 @@ namespace gui
         
     }
 
-    void Scatterplot::PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Scatterplot::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        if(setAxisFit)
-            ImPlot::SetNextAxesToFit(); 
+        // I and Q share one scale, so auto-size fits both axes. Fixed scaling
+        // sets the limits itself every frame.
+        const bool fitNow = setAxisFit && autoSize && !scale;
         //Plot scatterplot   
         ImGui::BeginChild("PlotData");
-        if(ImPlot::BeginSubplots("##scatter", numRows, numCols, ImVec2(-1,0.9f*ImGui::GetWindowHeight()), flags))
+        if(ImPlot::BeginSubplots("##scatter", numRows, numCols, ImVec2(-1,PlotAreaHeight()), flags))
         { 
             for (size_t i = 0; i < numRows * numCols; i++)
             {
                 //Set line style
                 ImVec4 color = ImVec4(0.409f, 0.510f, 0.835f, 1.000f);
-                ImPlot::SetNextMarkerStyle(ImPlotMarker_Circle, pointSizeDouble, color, IMPLOT_AUTO, color);
-                if (ImPlot::BeginPlot("")) {
+                const ImPlotSpec markerSpec = ImPlotSpec(ImPlotProp_Marker, ImPlotMarker_Circle, ImPlotProp_MarkerSize, static_cast<float>(pointSizeDouble), ImPlotProp_MarkerFillColor, color, ImPlotProp_MarkerLineColor, color);
+                if(fitNow)
+                    ImPlot::SetNextAxesToFit();   // per subplot: it only applies to the next BeginPlot
+                if (ImPlot::BeginPlot(("##scatterplot" + std::to_string(i)).c_str())) {
                     if(scale) 
                         ImPlot::SetupAxesLimits(xMin,xMax,yMin,yMax, ImPlotCond_Always);                      
-                    if(showSubplotIndex) ImPlot::PlotScatter(std::to_string(i).c_str(), samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
-                    else ImPlot::PlotScatter("", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size());
+                    if(showSubplotIndex) ImPlot::PlotScatter(std::to_string(i).c_str(), samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size(), markerSpec);
+                    else ImPlot::PlotScatter("##scatter", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size(), markerSpec);
+                    // Markers are in I (x) and Q (y); every subplot shows the
+                    // same pair, and dragging one in any subplot moves them all.
+                    if(markers.displayXMarkers)
+                    {
+                        ImPlot::DragLineX(markers.XmarkerTD0ID,&markers.XmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagX(markers.XmarkerTD0, ImVec4(1,0,0,1), "M1");
+                        ImPlot::DragLineX(markers.XmarkerTD1ID,&markers.XmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagX(markers.XmarkerTD1, ImVec4(1,0,0,1), "M2");
+                    }
+                    if(markers.displayYMarkers)
+                    {
+                        ImPlot::DragLineY(markers.YmarkerTD0ID,&markers.YmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagY(markers.YmarkerTD0, ImVec4(1,0,0,1), "M1");
+                        ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
+                    }
+                    if(i == 0) axis = ImPlot::GetPlotLimits();
                     ImPlot::EndPlot();
                 }
             }
@@ -85,8 +110,13 @@ namespace gui
         setAxisFit = false;
         if(numSamples>0)
         {
+            if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow, numSamples))
+            {
+                setAxisFit = true;
+                updatePlots = true;
+            }
             ImGui::SetNextItemWidth(-1);
-            if(ImGui::SliderInt("##sampleSlider", &currentSampleIndex, 0, numSamples-samplesPerRow))
+            if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
             {
                 setAxisFit = true;
                 updatePlots = true;
@@ -134,8 +164,9 @@ namespace gui
         }
     }
 
-    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
-    {                       
+    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);                       
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
         if(currentSampleIndex+samplesPerRow >= numSamples)
@@ -146,6 +177,8 @@ namespace gui
             samplesPerRow = numSamples;
         }
         auto samples = src->GetSamples(currentSampleIndex, samplesPerRow);
+        if(!samples)
+            return;
         samplesPerRow  = samples.get()->size();
         vf samplesWindowOrg(samples.get()->begin(), samples.get()->end());           
         samplingRate = src->Rate(); 
@@ -155,8 +188,9 @@ namespace gui
     } //End Update float
 
 
-    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex)
+    void Scatterplot::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
     {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
         //Need code below in case plot is initialized with SPR>numSamples and
         //the code in Helper is not called        
         if(currentSampleIndex+samplesPerRow >= numSamples)
@@ -167,6 +201,8 @@ namespace gui
             samplesPerRow = numSamples;
         }
         auto samples = src->GetSamples(currentSampleIndex, samplesPerRow);
+        if(!samples)
+            return;
         samplesPerRow  = samples.get()->size();
         vcf samplesWindowOrg(samples.get()->begin(), samples.get()->end());           
         samplingRate = src->Rate(); 
@@ -176,16 +212,17 @@ namespace gui
         processing::filter::FrequencyShiftTheta(samplesWindowOrg, samplesWindowComplex, f, p);
     } //End Update complex<float>
 
-    void Scatterplot::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Scatterplot::ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetWindowContentRegionWidth() * 0.2f, -1));
+        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
         ImGui::Text("Start sample");      
         ImGui::SetNextItemWidth(180);                           
         currentSampleIndexStr = std::to_string(currentSampleIndex);
         if(gui::InputStrAndEvaluateToInt("##scsampleIndexStr",currentSampleIndexStr))
         {         
-            currentSampleIndex = std::stoi(currentSampleIndexStr);
+            currentSampleIndex = std::stoll(currentSampleIndexStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                 currentSampleIndex = 0;       
@@ -196,7 +233,8 @@ namespace gui
         samplesPerRowStr = std::to_string(samplesPerRow);
         if(gui::InputStrAndEvaluateToInt("##scsamplesPerRowStr",samplesPerRowStr))
         {
-            samplesPerRow = std::stoi(samplesPerRowStr);
+            samplesPerRow = std::stoll(samplesPerRowStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             
@@ -207,6 +245,8 @@ namespace gui
         ImGui::Text("Decimation");
         if(ImGui::InputInt("##decimation", &decimation))
         {
+            if(decimation < 1)
+                decimation = 1;
             //updatePlots = true;            
             updateDecimation = true;
         }
@@ -234,7 +274,16 @@ namespace gui
             numCols = 1;
         if(numRows<1)
             numRows = 1;
-        ImGui::Checkbox("Scaling", &scale);
+        ImGui::BeginDisabled(scale);
+        if(ImGui::Checkbox("Auto-size", &autoSize) && autoSize)
+            setAxisFit = true;
+        ImGui::EndDisabled();
+        if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip(scale ? "Fixed scaling is on: the axes are set to +/- the scale."
+                                    : "Refit I and Q whenever the data changes.\n"
+                                      "Untick to keep a fixed (or zoomed) range while scrolling.");
+        if(ImGui::Checkbox("Scaling", &scale) && !scale)
+            setAxisFit = true;
         if(scale)
         {
             ImGui::SameLine();
@@ -244,10 +293,8 @@ namespace gui
                 xMax = scaleDouble;
                 yMin = -scaleDouble;
                 yMax = scaleDouble;
-            }            
-            setAxisFit = false;
-        } else
-            setAxisFit = true;
+            }
+        }
         ImGui::Text("Point size");
         if(ImGui::InputInt("##point", &pointSizeInt))
         {
@@ -270,14 +317,14 @@ namespace gui
         ImGui::Checkbox("X markers", &markers.displayXMarkers);
         if(ImGui::Button("Reset x markers"))
         {
-            markers.XmarkerTD0 = axis.X.Min+10;
-            markers.XmarkerTD1 = axis.X.Max-20;                    
+            markers.XmarkerTD0 = axis.X.Min + 0.25*(axis.X.Max-axis.X.Min);
+            markers.XmarkerTD1 = axis.X.Min + 0.75*(axis.X.Max-axis.X.Min);
         }
         ImGui::Checkbox("Y markers", &markers.displayYMarkers);                
         if(ImGui::Button("Reset y markers"))
         {
-            markers.YmarkerTD0 = axis.Y.Min+10;
-            markers.YmarkerTD1 = axis.Y.Max-10;                    
+            markers.YmarkerTD0 = axis.Y.Min + 0.25*(axis.Y.Max-axis.Y.Min);
+            markers.YmarkerTD1 = axis.Y.Min + 0.75*(axis.Y.Max-axis.Y.Min);
         }
         ImGui::EndChild();
     }

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Windowing.h"
 
 using namespace std;
@@ -126,6 +127,12 @@ namespace processing::windowing
 
     void SetupWindow(WindowType wt, int windowLength, vector<float> &output)
     {
+        // The window formulas divide by (windowLength-1).
+        if (windowLength <= 1)
+        {
+            output.assign(std::max(windowLength, 0), 1.0f);
+            return;
+        }
         vector<float> taps(windowLength);
         output.resize(windowLength);
         float scale = 0.0f;
@@ -173,8 +180,8 @@ namespace processing::windowing
                 break;
             }
         }
-        scale = 1 / sqrt(scale);
-        for (size_t i = 0; i < windowLength; i++)
+        scale = (scale > 0.0f) ? 1 / sqrt(scale) : 0.0f;
+        for (int i = 0; i < windowLength; i++)
         {
             output[i] = taps[i] * scale;
         }

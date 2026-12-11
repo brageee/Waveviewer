@@ -30,14 +30,14 @@ namespace gui
             TimeDomain();
             // Destructor.
             ~TimeDomain();  
-            void Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            int GetSamplesPerRow() { return samplesPerRow; }
+            void Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            int64_t GetSamplesPerRow() { return samplesPerRow; }
 
         private:
-            void PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            void ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex) ;
-            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex);
+            void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            void ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex) ;
+            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex);
 
             //Time Domain variables and parameters
             std::string currentSampleIndexStr = ""; // to facility math expressions
@@ -48,20 +48,29 @@ namespace gui
             vf signalImag;
             bool displayReal = true;
             bool deriveReal = false;
-            bool displayImag = false;
+            bool displayImag = true;
             bool displayAM = false;
             bool displayFM = false;
             bool displayPhase = false;
-            int numSamples;
+            int64_t numSamples = 0;
             bool isReal;
             ImPlotRect axis;
             vector<bool> updateXAxis {false, false, false, false, false};
             vector<bool> resizeY {true, true, true, true, true};            
 
+            // I keeps the theme accent blue; Q is a warm amber that contrasts with
+            // it (and stays distinct for red/green colour blindness) without
+            // clashing with the red markers or green periodic lines.
+            static constexpr ImVec4 kColorI {0.409f, 0.510f, 0.835f, 1.0f}; // #6882D5
+            static constexpr ImVec4 kColorQ {0.929f, 0.655f, 0.290f, 1.0f}; // #EDA74A
             int traceController = 0; //0 real, 1 imag, 2 am, 3 fm, 4 phase
             bool traceResize = true;
             vector<complex<float>> dataWindowCF;         
             vector<float> dataWindowF;     
+            // The time domain keeps ~64 bytes per sample (input plus six double
+            // traces), so its view is capped lower than the other plots: ~1 GiB.
+            static constexpr int64_t kMaxTimeDomainSamples = int64_t(1) << 24;
+            void DecimateForDisplay();
             vd displayIndices;   
             vd dataReal;
             vd dataImag;

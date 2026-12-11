@@ -14,16 +14,16 @@ ImagDetect<std::complex<float>>::ImagDetect(std::shared_ptr<SampleSource<std::co
 }
 
 template <typename T>
-void ImagDetect<T>::Work(void* input, void* output, int count, size_t sampleid)
+void ImagDetect<T>::Work(void* input, void* output, size_t count, int64_t sampleid)
 { 
 }
 
 template <>
-void ImagDetect<std::complex<float>>::Work(void* input, void* output, int count, size_t sampleid)
+void ImagDetect<std::complex<float>>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<std::complex<float>>*>(input);
     auto out = static_cast<std::vector<float>*>(output);    
-    for (size_t i = 1; i < count; i++)
+    for (size_t i = 0; i < count; i++)
     {         
         out->at(i) = in->at(i).imag();
     }     

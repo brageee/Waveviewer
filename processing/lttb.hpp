@@ -16,9 +16,12 @@ struct LargestTriangleThreeBuckets
             return;
         }
 
-        if (destinationSize >= sourceSize)
+        if (destinationSize >= sourceSize || destinationSize <= 2)
         {
-            std::copy_n(source, sourceSize, destination);
+            // Nothing to downsample (or too few buckets for LTTB): keep the
+            // first destinationSize points.
+            std::copy_n(source, std::min(sourceSize, destinationSize), destination);
+            return;
         }
 
         *destination = *source;
@@ -44,8 +47,16 @@ struct LargestTriangleThreeBuckets
                 avgX += source[avgRangeStart].*x;
                 avgY += source[avgRangeStart].*y;
             }
-            avgX /= avgRangeLength;
-            avgY /= avgRangeLength;
+            if (avgRangeLength > 0)
+            {
+                avgX /= avgRangeLength;
+                avgY /= avgRangeLength;
+            }
+            else
+            {
+                avgX = source[sourceSize - 1].*x;
+                avgY = source[sourceSize - 1].*y;
+            }
 
             size_t rangeOffs = static_cast<size_t>(i * every) + 1;
             size_t rangeTo = static_cast<size_t>((i + 1) * every) + 1;

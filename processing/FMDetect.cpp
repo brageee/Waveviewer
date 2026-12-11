@@ -20,12 +20,12 @@ FMDetect<std::complex<float>>::FMDetect(std::shared_ptr<SampleSource<std::comple
 }
 
 template <typename T>
-void FMDetect<T>::Work(void* input, void* output, int count, size_t sampleid)
+void FMDetect<T>::Work(void* input, void* output, size_t count, int64_t sampleid)
 { 
 }
 
 template <>
-void FMDetect<float>::Work(void* input, void* output, int count, size_t sampleid)
+void FMDetect<float>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<float>*>(input);
     auto out = static_cast<std::vector<float>*>(output);
@@ -42,7 +42,7 @@ void FMDetect<float>::Work(void* input, void* output, int count, size_t sampleid
 }
 
 template <>
-void FMDetect<std::complex<float>>::Work(void* input, void* output, int count, size_t sampleid)
+void FMDetect<std::complex<float>>::Work(void* input, void* output, size_t count, int64_t sampleid)
 {
     auto in = static_cast<std::vector<std::complex<float>>*>(input);
     auto out = static_cast<std::vector<float>*>(output);    

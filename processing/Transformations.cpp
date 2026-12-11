@@ -1,10 +1,34 @@
 #include "Transformations.h"
 
+#include <algorithm>
+#include <cstring>
+#include <cmath>
+#include <type_traits>
+
 using namespace processing::windowing;
 using namespace std;
 
 namespace processing::transforms
 {
+    namespace
+    {
+        // Copy input into the FFTW buffer, zero-padding (or truncating) to fftSize.
+        void LoadFFTInput(const std::vector<std::complex<float>> &input, fftwf_complex *fftIn, unsigned int fftSize)
+        {
+            const size_t n = std::min<size_t>(input.size(), fftSize);
+            for (size_t i = 0; i < n; i++)
+            {
+                fftIn[i][0] = input[i].real();
+                fftIn[i][1] = input[i].imag();
+            }
+            for (size_t i = n; i < fftSize; i++)
+            {
+                fftIn[i][0] = 0.0f;
+                fftIn[i][1] = 0.0f;
+            }
+        }
+    }
+
     /**
      * Performs complex 1d fft on complex float input and returns std::vector<float> of 
      * power spectrum 
@@ -13,19 +37,12 @@ namespace processing::transforms
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();        
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
         //Resize output             
-        output.resize(fftSize);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < fftSize; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -36,20 +53,13 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
     }
 
     void fftCFCF(std::vector<std::complex<float>> &input, std::vector<std::complex<float>> &output, unsigned int fftSize, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut)
     {        
         //Resize output             
-        output.resize(fftSize);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < fftSize; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -68,19 +78,12 @@ namespace processing::transforms
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_BACKWARD, FFTW_ESTIMATE);
         //Resize output             
-        output.resize(numSamples);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < numSamples; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -92,21 +95,13 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();        
     }
 
     void ifftCFCF(std::vector<std::complex<float>> &input, std::vector<std::complex<float>> &output, unsigned int fftSize, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut)
     {
-        unsigned int numSamples = input.size();
         //Resize output             
-        output.resize(numSamples);       
-        //Copy input to fftIn        
-        for (size_t i = 0; i < numSamples; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        output.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -217,20 +212,13 @@ namespace processing::transforms
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
-        fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(numSamples * sizeof(fftwf_complex));
-        fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));        
+        fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
+        fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * sizeof(fftwf_complex));
         plan = fftwf_plan_dft_1d(fftSize, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
-        //Resize output             
+        //Resize output
         std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize);   
-        //Copy input to fftIn        
-        for (size_t i = 0; i < numSamples; i++)
-        {
-            /* code */
-            fftIn[i][0] = input[i].real();
-            fftIn[i][1] = input[i].imag();
-        }
+        fftMagSqT.resize(fftSize);
+        LoadFFTInput(input, fftIn, fftSize);
         //Execute fft
         fftwf_execute(plan);
         //Copy to output
@@ -242,14 +230,12 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
     }    
 
     void PowerSpectrumLogCFF(std::vector<std::complex<float>> &input, std::vector<float> &fftMagSq, unsigned int fftSize, int power)
     {
         //Setup fftw3 plan
         fftwf_plan plan;
-        unsigned int numSamples = input.size();
         fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * power * sizeof(fftwf_complex));
         fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * power * sizeof(fftwf_complex));        
         plan = fftwf_plan_dft_1d(fftSize * power, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
@@ -272,8 +258,8 @@ namespace processing::transforms
                 realSum += fabs(interpolated[i].real());
             }
 
-            float realAvg = realSum / interpolated.size();
-            float scalingFactor = 1.0 / realAvg;
+            float realAvg = interpolated.empty() ? 0.0f : realSum / interpolated.size();
+            float scalingFactor = (realAvg > 0.0f) ? 1.0f / realAvg : 1.0f;
 
             for(int i = 0; i < interpolated.size(); i++)
             {
@@ -283,13 +269,7 @@ namespace processing::transforms
             powerToGo = (int)(powerToGo/2);
         }
 
-        //Copy input to fftIn        
-        for (size_t i = 0; i < fftSize * power; i++)
-        {
-            /* code */
-            fftIn[i][0] = interpolated[i].real();
-            fftIn[i][1] = interpolated[i].imag();
-        }
+        LoadFFTInput(interpolated, fftIn, fftSize * power);
 
         //Execute fft
         fftwf_execute(plan);
@@ -307,591 +287,161 @@ namespace processing::transforms
         fftwf_free(fftIn);
         fftwf_free(fftOut);
         fftwf_destroy_plan(plan);
-        fftwf_cleanup();
+    }
+
+    // -----------------------------------------------------------------------
+    // Power spectra in dBFS
+    //
+    // 0 dBFS is a full-scale sinusoid: a complex tone of magnitude 1, or a
+    // real sine of peak amplitude 1. |X[k]|^2 is divided by the window's
+    // coherent gain squared, (sum w)^2, so a tone on a bin centre reads its
+    // true level whatever the window or FFT size. Real input is shown one
+    // sided, so the power of the mirrored negative-frequency half is added
+    // to every bin except DC and Nyquist (x2), and a real sine of peak A has
+    // power A^2/2 rather than A^2 (another x2).
+    //
+    // Noise is not a tone: its level per bin depends on the resolution
+    // bandwidth, see EquivalentNoiseBandwidth().
+    // -----------------------------------------------------------------------
+    namespace
+    {
+        constexpr float kMinPower = 1e-30f; // -300 dBFS instead of -inf for empty bins
+
+        inline std::complex<float> AsComplex(float v) { return {v, 0.0f}; }
+        inline std::complex<float> AsComplex(const std::complex<float> &v) { return v; }
+
+        float CoherentGain(const std::vector<float> &taps)
+        {
+            double sum = 0.0;
+            for (float t : taps) sum += t;
+            return static_cast<float>(sum);
+        }
+
+        // Linear |X|^2 -> dBFS, in place, natural FFT order (DC at index 0).
+        void ToDbfs(std::vector<float> &magSq, float coherentGain, bool realInput)
+        {
+            const size_t n = magSq.size();
+            const float base = coherentGain != 0.0f ? 1.0f / (coherentGain * coherentGain) : 1.0f;
+            for (size_t k = 0; k < n; k++) {
+                float scale = base;
+                if (realInput && k != 0 && !(n % 2 == 0 && k == n / 2))
+                    scale *= 4.0f;
+                magSq[k] = 10.0f * log10f(std::max(magSq[k] * scale, kMinPower));
+            }
+        }
+
+        // Welch's method: windowed segments with 50 % overlap, |X|^2 averaged.
+        template <typename T>
+        void WelchDbfs(const std::vector<T> &x, std::vector<float> &output, unsigned int windowLen,
+                       unsigned int fftSize, WindowType window, bool realInput)
+        {
+            const size_t n = std::max(fftSize, 1u);
+            // Segment length: the window, never longer than the FFT or the data
+            size_t len = std::min<size_t>(std::max(windowLen, 1u), n);
+            if (!x.empty())
+                len = std::min(len, x.size());
+
+            std::vector<float> taps(len);
+            SetupWindow(window, static_cast<int>(len), taps);
+            const size_t hop = std::max<size_t>(len / 2, 1);
+            const size_t numSegments = x.size() >= len ? (x.size() - len) / hop + 1 : 0;
+
+            fftwf_complex *in = (fftwf_complex *)fftwf_malloc(n * sizeof(fftwf_complex));
+            fftwf_complex *out = (fftwf_complex *)fftwf_malloc(n * sizeof(fftwf_complex));
+            fftwf_plan plan = fftwf_plan_dft_1d(static_cast<int>(n), in, out, FFTW_FORWARD, FFTW_ESTIMATE);
+
+            std::vector<float> acc(n, 0.0f);
+            for (size_t s = 0; s < numSegments; s++) {
+                const T *seg = x.data() + s * hop;
+                for (size_t i = 0; i < len; i++) {
+                    const std::complex<float> v = AsComplex(seg[i]) * taps[i];
+                    in[i][0] = v.real();
+                    in[i][1] = v.imag();
+                }
+                for (size_t i = len; i < n; i++)
+                    in[i][0] = in[i][1] = 0.0f;
+                fftwf_execute(plan);
+                for (size_t k = 0; k < n; k++)
+                    acc[k] += out[k][0] * out[k][0] + out[k][1] * out[k][1];
+            }
+            fftwf_destroy_plan(plan);
+            fftwf_free(in);
+            fftwf_free(out);
+
+            if (numSegments > 0)
+                for (auto &v : acc) v /= static_cast<float>(numSegments);
+            ToDbfs(acc, CoherentGain(taps), realInput);
+            FFTShift<std::vector<float>, float>(acc, output);
+        }
+
+        template <typename T>
+        void PowerSpectrumImpl(const std::vector<T> &input, std::vector<float> &output, unsigned int windowLen,
+                               unsigned int fftSize, int upsample, int power, WindowType window)
+        {
+            const bool realInput = std::is_same<T, float>::value;
+            upsample = std::max(upsample, 1);
+            std::vector<T> x;
+            if (upsample > 1)
+                processing::filter::Interpolate(input, x, upsample);
+            else
+                x = input;
+            // Raise to a power (2, 4, 8: repeated squaring) to expose carriers of
+            // PSK/QAM signals. A full-scale signal stays full scale.
+            // (The interpolator has unity gain, so no level correction is needed.)
+            for (int p = power; p > 1; p /= 2)
+                for (auto &v : x) v = v * v;
+            WelchDbfs(x, output, windowLen * upsample, fftSize * upsample, window, realInput);
+        }
+
+        template <typename T>
+        void SpectrogramImpl(const std::vector<T> &input, std::vector<float> &output, unsigned int windowLen,
+                             unsigned int fftSize, fftwf_plan plan, fftwf_complex *fftIn, fftwf_complex *fftOut,
+                             const std::vector<float> &windowTaps, bool realInput)
+        {
+            const size_t len = std::min<size_t>({windowLen, fftSize, input.size(), windowTaps.size()});
+            for (size_t i = 0; i < len; i++) {
+                const std::complex<float> v = AsComplex(input[i]) * windowTaps[i];
+                fftIn[i][0] = v.real();
+                fftIn[i][1] = v.imag();
+            }
+            for (size_t i = len; i < fftSize; i++)
+                fftIn[i][0] = fftIn[i][1] = 0.0f;
+            fftwf_execute(plan);
+            std::vector<float> magSq(fftSize);
+            for (size_t k = 0; k < fftSize; k++)
+                magSq[k] = fftOut[k][0] * fftOut[k][0] + fftOut[k][1] * fftOut[k][1];
+            double gain = 0.0;
+            for (size_t i = 0; i < len; i++) gain += windowTaps[i];
+            ToDbfs(magSq, static_cast<float>(gain), realInput);
+            FFTShift<std::vector<float>, float>(magSq, output);
+        }
+    }
+
+    float EquivalentNoiseBandwidth(const std::vector<float> &taps)
+    {
+        double s1 = 0.0, s2 = 0.0;
+        for (float t : taps) { s1 += t; s2 += double(t) * t; }
+        return s1 != 0.0 ? static_cast<float>(taps.size() * s2 / (s1 * s1)) : 1.0f;
     }
 
     void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window)
     {
-         //Setup fftw3 plan
-        fftwf_plan plan;
-        unsigned int numSamples = input.size();
-        fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));
-        fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));        
-        plan = fftwf_plan_dft_1d(fftSize * upsample, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
-
-        //Upsample if selected
-        std::vector<float> interpolated;
-        if(upsample>1)
-            processing::filter::Interpolate(input, interpolated, upsample);
-        else
-            interpolated = input;
-
-        //Raise to power
-        int powerToGo = power;        
-        while(powerToGo > 1)
-        {            
-            for(int i = 0; i < interpolated.size(); i++)
-            {                
-                interpolated[i] = interpolated[i] * interpolated[i];
-            }
-            powerToGo = (int)(powerToGo/2);
-        }
-
-        //Normalize
-        float scalingFactor = 1.0f / static_cast<float>(upsample);
-        if(upsample > 1 && power > 1)
-            scalingFactor = 1.0f / pow(upsample, power);
-        for (size_t i = 0; i < interpolated.size(); i++)
-        {
-            interpolated[i] = interpolated[i] * scalingFactor;
-        }
-        
-
-        //Setup windowing taps        
-        std::vector<float> windowTaps(windowLen * upsample);
-        SetupWindow(window, windowLen * upsample, windowTaps);        
-
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize * upsample);  
-
-        int offset =  windowLen * upsample;
-        int numFFTs = interpolated.size()/offset;
-        if(numFFTs == 0) numFFTs = 1;
-        int remainingSamples = interpolated.size();
-        for (int j = 0; j < numFFTs; j++)
-        {
-            //Apply window
-            std::vector<float> windowOutput(fftSize * upsample);
-            int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
-            remainingSamples -= localWindowLen;
-            for (int i = 0; i < localWindowLen; i++)
-            {                
-                windowOutput[i] = interpolated[j*offset+i]*windowTaps[i];                
-            }
-            for (int i = localWindowLen; i < fftSize * upsample; i++)
-            {
-                windowOutput[i] = 0.0f;                
-            }            
-            
-            //Copy to fft input
-            for (size_t i = 0; i < fftSize * upsample; i++)
-            {
-                fftIn[i][0] = windowOutput[i];
-                fftIn[i][1] = 0;
-            }
-            
-            //Execute fft
-            fftwf_execute(plan);
-            
-            //Copy to output            
-            for (int i = 0; i < fftSize * upsample; i++)
-            {                        
-                fftMagSqT[i] += (fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]);        
-            }
-        }
-        for (int i = 0; i < fftSize * upsample; i++)
-        {            
-            float temp  =  10*log10(fftMagSqT[i]/numFFTs); 
-            fftMagSqT[i] = temp;
-        }               
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
-
-        fftwf_free(fftIn);
-        fftwf_free(fftOut);
-        fftwf_destroy_plan(plan);
-        fftwf_cleanup();
-
+        PowerSpectrumImpl(input, output, windowLen, fftSize, upsample, power, window);
     }
 
     void PowerSpectrumWindowLog(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window)
     {
-         //Setup fftw3 plan
-        fftwf_plan plan;
-        unsigned int numSamples = input.size();
-        fftwf_complex* fftIn = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));
-        fftwf_complex* fftOut = (fftwf_complex*) fftwf_malloc(fftSize * upsample * sizeof(fftwf_complex));        
-        plan = fftwf_plan_dft_1d(fftSize * upsample, fftIn, fftOut, FFTW_FORWARD, FFTW_ESTIMATE);
-
-        //Upsample if selected
-        vcf interpolated;
-        if(upsample>1)
-            processing::filter::Interpolate(input, interpolated, upsample);
-        else
-            interpolated = input;
-
-        //Raise to power
-        int powerToGo = power;        
-        while(powerToGo > 1)
-        {            
-            for(int i = 0; i < interpolated.size(); i++)
-            {                
-                interpolated[i] = interpolated[i] * interpolated[i];
-            }
-            powerToGo = (int)(powerToGo/2);
-        }
-
-        //Normalize
-        float scalingFactor = 1.0f / static_cast<float>(upsample);
-        if(upsample > 1 && power > 1)
-            scalingFactor = 1.0f / pow(upsample, power);
-        for (size_t i = 0; i < interpolated.size(); i++)
-        {
-            interpolated[i] = interpolated[i] * scalingFactor;
-        }
-        
-        //Setup windowing taps        
-        std::vector<float> windowTaps(windowLen * upsample);
-        SetupWindow(window, windowLen * upsample, windowTaps);        
-
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize * upsample);  
-
-        int offset =  windowLen * upsample;
-        int numFFTs = interpolated.size()/offset;
-        if(numFFTs == 0) numFFTs = 1;
-        int remainingSamples = interpolated.size();
-        for (int j = 0; j < numFFTs; j++)
-        {
-            //Apply window
-            vcf windowOutput(fftSize * upsample);
-            int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
-            remainingSamples -= localWindowLen;
-            for (int i = 0; i < localWindowLen; i++)
-            {                
-                windowOutput[i] = interpolated[j*offset+i]*windowTaps[i];                
-            }
-            for (int i = localWindowLen; i < fftSize * upsample; i++)
-            {
-                windowOutput[i] = std::complex<float>(0.0, 0.0);                
-            }            
-            
-            //Copy to fft input
-            for (size_t i = 0; i < fftSize * upsample; i++)
-            {
-                fftIn[i][0] = windowOutput[i].real();
-                fftIn[i][1] = windowOutput[i].imag();
-            }
-            
-            //Execute fft
-            fftwf_execute(plan);
-            
-            //Copy to output            
-            for (int i = 0; i < fftSize * upsample; i++)
-            {                        
-                fftMagSqT[i] += (fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]);        
-            }
-        }
-        for (int i = 0; i < fftSize * upsample; i++)
-        {            
-            float temp  =  10*log10(fftMagSqT[i]/numFFTs); 
-            fftMagSqT[i] = temp;
-        }                
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
-
-        fftwf_free(fftIn);
-        fftwf_free(fftOut);
-        fftwf_destroy_plan(plan);
-        fftwf_cleanup();
-
-    }
-
-    void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut)
-    {
-        //Upsample if selected
-        std::vector<float> interpolated;
-        if(upsample>1)
-            processing::filter::Interpolate(input, interpolated, upsample);
-        else
-            interpolated = input;
-
-        //Raise to power
-        int powerToGo = power;        
-        while(powerToGo > 1)
-        {            
-            for(int i = 0; i < interpolated.size(); i++)
-            {                
-                interpolated[i] = interpolated[i] * interpolated[i];
-            }
-            powerToGo = (int)(powerToGo/2);
-        }
-
-        //Normalize
-        float scalingFactor = 1.0f / static_cast<float>(upsample);
-        if(upsample > 1 && power > 1)
-            scalingFactor = 1.0f / pow(upsample, power);
-        for (size_t i = 0; i < interpolated.size(); i++)
-        {
-            interpolated[i] = interpolated[i] * scalingFactor;
-        }
-        
-
-        //Setup windowing taps        
-        std::vector<float> windowTaps(windowLen * upsample);
-        SetupWindow(window, windowLen * upsample, windowTaps);        
-
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize * upsample);  
-
-        int offset =  windowLen * upsample;
-        int numFFTs = interpolated.size()/offset;
-        if(numFFTs == 0) numFFTs = 1;
-        int remainingSamples = interpolated.size();
-        for (int j = 0; j < numFFTs; j++)
-        {
-            //Apply window
-            std::vector<float> windowOutput(fftSize * upsample);
-            int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
-            remainingSamples -= localWindowLen;
-            for (int i = 0; i < localWindowLen; i++)
-            {                
-                windowOutput[i] = interpolated[j*offset+i]*windowTaps[i];                
-            }
-            for (int i = localWindowLen; i < fftSize * upsample; i++)
-            {
-                windowOutput[i] = 0.0f;                
-            }            
-            
-            //Copy to fft input
-            for (size_t i = 0; i < fftSize * upsample; i++)
-            {
-                fftIn[i][0] = windowOutput[i];
-                fftIn[i][1] = 0;
-            }
-            
-            //Execute fft
-            fftwf_execute(plan);
-            
-            //Copy to output            
-            for (int i = 0; i < fftSize * upsample; i++)
-            {                        
-                fftMagSqT[i] += (fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]);        
-            }
-        }
-        for (int i = 0; i < fftSize * upsample; i++)
-        {            
-            float temp  =  10*log10(fftMagSqT[i]/numFFTs); 
-            fftMagSqT[i] = temp;
-        }               
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
-        
-    }
-
-    void PowerSpectrumWindowLog(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut)
-    {
-        //Upsample if selected
-        vcf interpolated;
-        if(upsample>1)
-            processing::filter::Interpolate(input, interpolated, upsample);
-        else
-            interpolated = input;
-
-        //Raise to power
-        int powerToGo = power;        
-        while(powerToGo > 1)
-        {            
-            for(int i = 0; i < interpolated.size(); i++)
-            {                
-                interpolated[i] = interpolated[i] * interpolated[i];
-            }
-            powerToGo = (int)(powerToGo/2);
-        }
-
-        //Normalize
-        float scalingFactor = 1.0f / static_cast<float>(upsample);
-        if(upsample > 1 && power > 1)
-            scalingFactor = 1.0f / pow(upsample, power);
-        for (size_t i = 0; i < interpolated.size(); i++)
-        {
-            interpolated[i] = interpolated[i] * scalingFactor;
-        }
-        
-        //Setup windowing taps        
-        std::vector<float> windowTaps(windowLen * upsample);
-        SetupWindow(window, windowLen * upsample, windowTaps);        
-
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize * upsample);  
-
-        int offset =  windowLen * upsample;
-        int numFFTs = interpolated.size()/offset;
-        if(numFFTs == 0) numFFTs = 1;
-        int remainingSamples = interpolated.size();
-        for (int j = 0; j < numFFTs; j++)
-        {
-            //Apply window
-            vcf windowOutput(fftSize * upsample);
-            int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
-            remainingSamples -= localWindowLen;
-            for (int i = 0; i < localWindowLen; i++)
-            {                
-                windowOutput[i] = interpolated[j*offset+i]*windowTaps[i];                
-            }
-            for (int i = localWindowLen; i < fftSize * upsample; i++)
-            {
-                windowOutput[i] = std::complex<float>(0.0, 0.0);                
-            }            
-            
-            //Copy to fft input
-            for (size_t i = 0; i < fftSize * upsample; i++)
-            {
-                fftIn[i][0] = windowOutput[i].real();
-                fftIn[i][1] = windowOutput[i].imag();
-            }
-            
-            //Execute fft
-            fftwf_execute(plan);
-            
-            //Copy to output            
-            for (int i = 0; i < fftSize * upsample; i++)
-            {                        
-                fftMagSqT[i] += (fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]);        
-            }
-        }
-        for (int i = 0; i < fftSize * upsample; i++)
-        {            
-            float temp  =  10*log10(fftMagSqT[i]/numFFTs); 
-            fftMagSqT[i] = temp;
-        }                 
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
-    }
-
-    void PowerSpectrumWindowLog(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps)
-    {
-        //Upsample if selected
-        std::vector<float> interpolated;
-        if(upsample>1)
-            processing::filter::Interpolate(input, interpolated, upsample);
-        else
-            interpolated = input;
-
-        //Raise to power
-        int powerToGo = power;        
-        while(powerToGo > 1)
-        {            
-            for(int i = 0; i < interpolated.size(); i++)
-            {                
-                interpolated[i] = interpolated[i] * interpolated[i];
-            }
-            powerToGo = (int)(powerToGo/2);
-        }
-
-        //Normalize
-        float scalingFactor = 1.0f / static_cast<float>(upsample);
-        if(upsample > 1 && power > 1)
-            scalingFactor = 1.0f / pow(upsample, power);
-        for (size_t i = 0; i < interpolated.size(); i++)
-        {
-            interpolated[i] = interpolated[i] * scalingFactor;
-        }   
-
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize * upsample);  
-
-        int offset =  windowLen * upsample;
-        int numFFTs = interpolated.size()/offset;
-        if(numFFTs == 0) numFFTs = 1;
-        int remainingSamples = interpolated.size();
-        for (int j = 0; j < numFFTs; j++)
-        {
-            //Apply window
-            std::vector<float> windowOutput(fftSize * upsample);
-            int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
-            remainingSamples -= localWindowLen;
-            for (int i = 0; i < localWindowLen; i++)
-            {                
-                windowOutput[i] = interpolated[j*offset+i]*windowTaps[i];                
-            }
-            for (int i = localWindowLen; i < fftSize * upsample; i++)
-            {
-                windowOutput[i] = 0.0f;                
-            }            
-            
-            //Copy to fft input
-            for (size_t i = 0; i < fftSize * upsample; i++)
-            {
-                fftIn[i][0] = windowOutput[i];
-                fftIn[i][1] = 0;
-            }
-            
-            //Execute fft
-            fftwf_execute(plan);
-            
-            //Copy to output            
-            for (int i = 0; i < fftSize * upsample; i++)
-            {                        
-                fftMagSqT[i] += (fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]);        
-            }
-        }
-        for (int i = 0; i < fftSize * upsample; i++)
-        {            
-            float temp  =  10*log10(fftMagSqT[i]/numFFTs); 
-            fftMagSqT[i] = temp;
-        }               
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
-        
-    }
-
-    void PowerSpectrumWindowLog(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, int upsample, int power, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps)
-    {
-        //Upsample if selected
-        vcf interpolated;
-        if(upsample>1)
-            processing::filter::Interpolate(input, interpolated, upsample);
-        else
-            interpolated = input;
-
-        //Raise to power
-        int powerToGo = power;        
-        while(powerToGo > 1)
-        {            
-            for(int i = 0; i < interpolated.size(); i++)
-            {                
-                interpolated[i] = interpolated[i] * interpolated[i];
-            }
-            powerToGo = (int)(powerToGo/2);
-        }
-
-        //Normalize
-        float scalingFactor = 1.0f / static_cast<float>(upsample);
-        if(upsample > 1 && power > 1)
-            scalingFactor = 1.0f / pow(upsample, power);
-        for (size_t i = 0; i < interpolated.size(); i++)
-        {
-            interpolated[i] = interpolated[i] * scalingFactor;
-        }       
-
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT;
-        fftMagSqT.resize(fftSize * upsample);  
-
-        int offset =  windowLen * upsample;
-        int numFFTs = interpolated.size()/offset;
-        if(numFFTs == 0) numFFTs = 1;
-        int remainingSamples = interpolated.size();
-        for (int j = 0; j < numFFTs; j++)
-        {
-            //Apply window
-            vcf windowOutput(fftSize * upsample);
-            int localWindowLen = std::min(remainingSamples, static_cast<int>(offset));
-            remainingSamples -= localWindowLen;
-            for (int i = 0; i < localWindowLen; i++)
-            {                
-                windowOutput[i] = interpolated[j*offset+i]*windowTaps[i];                
-            }
-            for (int i = localWindowLen; i < fftSize * upsample; i++)
-            {
-                windowOutput[i] = std::complex<float>(0.0, 0.0);                
-            }            
-            
-            //Copy to fft input
-            for (size_t i = 0; i < fftSize * upsample; i++)
-            {
-                fftIn[i][0] = windowOutput[i].real();
-                fftIn[i][1] = windowOutput[i].imag();
-            }
-            
-            //Execute fft
-            fftwf_execute(plan);
-            
-            //Copy to output            
-            for (int i = 0; i < fftSize * upsample; i++)
-            {                        
-                fftMagSqT[i] += (fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]);        
-            }
-        }
-        for (int i = 0; i < fftSize * upsample; i++)
-        {            
-            float temp  =  10*log10(fftMagSqT[i]/numFFTs); 
-            fftMagSqT[i] = temp;
-        }                 
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
+        PowerSpectrumImpl(input, output, windowLen, fftSize, upsample, power, window);
     }
 
     void SpectrogramFFT(std::vector<float> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps)
-    {              
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT(fftSize);
-        
-        //for (int j = 0; j < numFFTs; j++)
-        //{
-        //Apply window
-        vcf windowOutput(fftSize);                
-        for (int i = 0; i < windowLen; i++)
-        {       
-            float re = input[i]*windowTaps[i];
-            float im = 0;                  
-            windowOutput[i] = std::complex<float>(re, im);                
-        }
-        for (int i = windowLen; i < fftSize; i++)
-        {
-            windowOutput[i] = std::polar(0.0f, 0.0f);                
-        }            
-        
-        //Copy to fft input
-        for (size_t i = 0; i < fftSize; i++)
-        {
-            fftIn[i][0] = windowOutput[i].real();
-            fftIn[i][1] = windowOutput[i].imag();
-        }
-        
-        //Execute fft
-        fftwf_execute(plan);
-        
-        //Copy to output            
-        for (int i = 0; i < fftSize; i++)
-        {                        
-            fftMagSqT[i] = 10*log10((fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]));        
-        }                         
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
+    {
+        SpectrogramImpl(input, output, windowLen, fftSize, plan, fftIn, fftOut, windowTaps, true);
     }
 
-    void SpectrogramFFT(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps)
-    {              
-        //Allocate FFT mag sq vector
-        std::vector<float> fftMagSqT(fftSize);
-        
-        //for (int j = 0; j < numFFTs; j++)
-        //{
-        //Apply window
-        vcf windowOutput(fftSize);                
-        for (int i = 0; i < windowLen; i++)
-        {                            
-            windowOutput[i] = input[i]*windowTaps[i];                
-        }
-        for (int i = windowLen; i < fftSize; i++)
-        {
-            windowOutput[i] = std::polar(0.0f, 0.0f);                
-        }            
-        
-        //Copy to fft input
-        for (size_t i = 0; i < fftSize; i++)
-        {
-            fftIn[i][0] = windowOutput[i].real();
-            fftIn[i][1] = windowOutput[i].imag();
-        }
-        
-        //Execute fft
-        fftwf_execute(plan);
-        
-        //Copy to output            
-        for (int i = 0; i < fftSize; i++)
-        {                        
-            fftMagSqT[i] = 10*log10f((fftOut[i][0]*fftOut[i][0]+fftOut[i][1]*fftOut[i][1]));        
-        }                         
-
-        FFTShift<std::vector<float>, float>(fftMagSqT, output);
+    void SpectrogramFFT(std::vector<std::complex<float>> &input, std::vector<float> &output, unsigned int windowLen, unsigned int fftSize, WindowType window, fftwf_plan plan, fftwf_complex* fftIn, fftwf_complex* fftOut, std::vector<float> &windowTaps, bool realInput)
+    {
+        SpectrogramImpl(input, output, windowLen, fftSize, plan, fftIn, fftOut, windowTaps, realInput);
     }
 
 
@@ -915,8 +465,8 @@ namespace processing::transforms
                 realSum += fabs(interpolated[i]);
             }
 
-            float realAvg = realSum / interpolated.size();
-            float scalingFactor = 1.0 / realAvg;
+            float realAvg = interpolated.empty() ? 0.0f : realSum / interpolated.size();
+            float scalingFactor = (realAvg > 0.0f) ? 1.0f / realAvg : 1.0f;
 
             for(int i = 0; i < interpolated.size(); i++)
             {
@@ -969,8 +519,8 @@ namespace processing::transforms
                 realSum += fabs(interpolated[i].real());
             }
 
-            float realAvg = realSum / interpolated.size();
-            float scalingFactor = 1.0 / realAvg;
+            float realAvg = interpolated.empty() ? 0.0f : realSum / interpolated.size();
+            float scalingFactor = (realAvg > 0.0f) ? 1.0f / realAvg : 1.0f;
 
             for(int i = 0; i < interpolated.size(); i++)
             {
@@ -1006,18 +556,15 @@ namespace processing::transforms
     void CalculateWaterfallLiquid(vcf input, vector<float> &output, unsigned int nfft, liquid_window_type window, unsigned int windowLength, unsigned int delay, unsigned int time)
     {
         spwaterfallcf periodogram = spwaterfallcf_create(nfft, window, windowLength, delay, time);
-        spwaterfallcf_print(periodogram);
         unsigned int numSamples = input.size();
         spwaterfallcf_write(periodogram, input.data(), numSamples);
-        //spwaterfallcf_export(periodogram, "waterfalltest");
-        //spwaterfallf_set_rate(<#spwaterfallf _q#>, <#float _rate#>)
-        const float * psd = (float *) malloc(nfft * 2 * time * sizeof(float));
-        psd = spwaterfallcf_get_psd(periodogram);
+        const float * psd = spwaterfallcf_get_psd(periodogram); // owned by periodogram
         output.resize(nfft*2*time);
-        for (int i = 0; i < nfft*2*time; i++)
+        for (unsigned int i = 0; i < nfft*2*time; i++)
         {
             output[i] = psd[i];
-        }        
+        }
+        spwaterfallcf_destroy(periodogram);
     }
 
     /**
@@ -1090,7 +637,6 @@ namespace processing::transforms
         fftwf_free(rx);
         fftwf_destroy_plan(planf);
         fftwf_destroy_plan(planb);
-        fftwf_cleanup();
     }
 
 
@@ -1162,7 +708,6 @@ namespace processing::transforms
         fftwf_free(rx);
         fftwf_destroy_plan(planf);
         fftwf_destroy_plan(planb);
-        fftwf_cleanup();
     }
 
     void autoCorrTD(std::vector<float> input, std::vector<float> &output, int delay)
@@ -1172,9 +717,10 @@ namespace processing::transforms
         int delayIndex;
         for (size_t i = 0; i < inputSize; i++)
         {
-            delayIndex = i + delay;
-            if(delayIndex >= inputSize)
-                delayIndex -= inputSize;
+            // circular delay; any delay (negative or > size) wraps
+            delayIndex = static_cast<int>((static_cast<int64_t>(i) + delay) % inputSize);
+            if(delayIndex < 0)
+                delayIndex += inputSize;
             output[i] = input[i]*input[delayIndex];
         }        
     }
@@ -1186,9 +732,10 @@ namespace processing::transforms
         int delayIndex;
         for (size_t i = 0; i < inputSize; i++)
         {
-            delayIndex = i + delay;
-            if(delayIndex >= inputSize)
-                delayIndex -= inputSize;
+            // circular delay; any delay (negative or > size) wraps
+            delayIndex = static_cast<int>((static_cast<int64_t>(i) + delay) % inputSize);
+            if(delayIndex < 0)
+                delayIndex += inputSize;
             output[i] = input[i]*conj(input[delayIndex]);
         }
         
@@ -1230,7 +777,6 @@ namespace processing::transforms
         {
             integratedBlockMagFiltered[i] += integratedBlockMag[(i+j)%symbolPeriod] * lowpassFilter[j];
         }
-        integratedBlockMagFiltered[i] = integratedBlockMagFiltered[i]/static_cast<float>(filterLen);
     }
     output = integratedBlockMagFiltered;    
    }
@@ -1270,7 +816,6 @@ namespace processing::transforms
         {
             integratedBlockMagFiltered[i] += integratedBlockMag[(i+j)%symbolPeriod] * lowpassFilter[j];
         }
-        integratedBlockMagFiltered[i] = integratedBlockMagFiltered[i]/static_cast<float>(filterLen);
     }
     output = integratedBlockMagFiltered;    
    }

@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
-#include <unistd.h>
 #include <cmath>
 #include <algorithm>
 #include <complex>
@@ -56,9 +55,9 @@ namespace processing::filter
 
     void FIRFilt(vector<complex<float>> x, vector<complex<float>> &y, int  hLen, float cutOff, float As=60.0f);
 
-    void Interpolate(vector<float> &input, vector<float> &output, int interpolationFactor);
+    void Interpolate(const vector<float> &input, vector<float> &output, int interpolationFactor);
 
-    void Interpolate(vector<complex<float>> &input, vector<complex<float>> &output, int interpolationFactor);
+    void Interpolate(const vector<complex<float>> &input, vector<complex<float>> &output, int interpolationFactor);
 
     template <class T>
     class MovingAverage
@@ -76,7 +75,6 @@ namespace processing::filter
             unsigned int index; //index in buffer. Creates a circular buffer
     };
 
-    int compare(const void* a, const void* b);
 
     template <class T>
     class Median

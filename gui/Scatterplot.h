@@ -24,14 +24,14 @@ namespace gui
             Scatterplot();
             // Destructor.
             ~Scatterplot();  
-            void Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            int GetSamplesPerRow() { return samplesPerRow; }
+            void Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            int64_t GetSamplesPerRow() { return samplesPerRow; }
 
         private:
-            void PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            void ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots);
-            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex) ;
-            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex);
+            void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            void ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots);
+            virtual void UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex) ;
+            virtual void UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex);
             void UpdateDecimationComplex();
             void UpdateDecimationReal();
 
@@ -61,6 +61,7 @@ namespace gui
             double yMin = -1.0f;
             double yMax = 1.0f;
             bool scale = false;
+            bool autoSize = true;   // refit I and Q on every update; off keeps the current (zoomed) range
             double freqShift = 0.0f;
             double phaseAngle = 0.0f;
             float piOver180 = M_PI/180.0f;

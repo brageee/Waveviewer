@@ -150,17 +150,10 @@ namespace processing::filter
         msresamp_rrrf q = msresamp_rrrf_create(resamplingRate, As);        
         unsigned int nx = input.size();
         unsigned int ny;
-        unsigned int nyAlloc = int(2*nx*resamplingRate);
-        //liquid_float_complex *x = (liquid_float_complex*) malloc(nx*sizeof(liquid_float_complex));
-        float x[nx];
-        float y[nyAlloc];        
-        memcpy(&x[0], &input[0], nx*sizeof(float));
-        
-        msresamp_rrrf_execute(q, x, nx, y, &ny);
-        output.resize(ny);
-        memcpy(&output[0], &y[0], ny*sizeof(float));
-        //free(x);
-        //free(y);
+        unsigned int nyAlloc = static_cast<unsigned int>(std::ceil(2.0*nx*resamplingRate)) + 16;
+        std::vector<float> y(nyAlloc);
+        msresamp_rrrf_execute(q, input.data(), nx, y.data(), &ny);
+        output.assign(y.begin(), y.begin() + std::min(ny, nyAlloc));
         msresamp_rrrf_destroy(q);
     }
 
@@ -169,19 +162,10 @@ namespace processing::filter
         msresamp_crcf q = msresamp_crcf_create(resamplingRate, As);        
         unsigned int nx = input.size();
         unsigned int ny;
-        unsigned int nyAlloc = int(2*nx*resamplingRate);
-        //liquid_float_complex *x = (liquid_float_complex*) malloc(nx*sizeof(liquid_float_complex));
-        //liquid_float_complex x[nx];
-        liquid_float_complex* x = (liquid_float_complex*) malloc(nx*sizeof(complex<float>));
-        liquid_float_complex* y = (liquid_float_complex*) malloc(nyAlloc*sizeof(complex<float>));
-        //liquid_float_complex y[nyAlloc];        
-        memcpy(&x[0], &input[0], nx*sizeof(complex<float>));
-        
-        msresamp_crcf_execute(q, x, nx, y, &ny);
-        output.resize(ny);
-        memcpy(&output[0], &y[0], ny*sizeof(complex<float>));
-        free(x);
-        free(y);
+        unsigned int nyAlloc = static_cast<unsigned int>(std::ceil(2.0*nx*resamplingRate)) + 16;
+        std::vector<complex<float>> y(nyAlloc);
+        msresamp_crcf_execute(q, input.data(), nx, y.data(), &ny);
+        output.assign(y.begin(), y.begin() + std::min(ny, nyAlloc));
         msresamp_crcf_destroy(q);
     }
 
@@ -243,8 +227,9 @@ namespace processing::filter
 
     }
 
-    void Interpolate(vector<float> &input, vector<float> &output, int interpolationFactor)
+    void Interpolate(const vector<float> &inputIn, vector<float> &output, int interpolationFactor)
     {
+        vector<float> input(inputIn); // padded locally; the caller's vector is not modified
         //Upsample Signal   (output i TRANSFORMATION_POWER times longer)
         unsigned int    m        = 3;       // filter delay (semi length)
         float           As       = 60.0f;   // filter stop-band attenuation
@@ -268,8 +253,9 @@ namespace processing::filter
         firinterp_rrrf_destroy(firintrp);        
     }
 
-    void Interpolate(vector<complex<float>> &input, vector<complex<float>> &output, int interpolationFactor)
+    void Interpolate(const vector<complex<float>> &inputIn, vector<complex<float>> &output, int interpolationFactor)
     {
+        vector<complex<float>> input(inputIn); // padded locally; the caller's vector is not modified
         //Upsample Signal   (output i TRANSFORMATION_POWER times longer)
         unsigned int    m        = 3;       // filter delay (semi length)
         float           As       = 60.0f;   // filter stop-band attenuation
@@ -336,11 +322,6 @@ namespace processing::filter
     template class MovingAverage<int>;
     template class MovingAverage<float>;   
 
-    int compare(const void* a, const void* b)
-    {
-        return *(float*) a > *(float*) b ? 1 : -1;
-    }
-
     template <class T>
     Median<T>::Median(unsigned int winSize)
     {
@@ -367,8 +348,10 @@ namespace processing::filter
     template <class T>
     T Median<T>::median()
     {
-        memcpy(&sorted[0], &buffer[0], wSize*sizeof(T));
-        qsort(sorted.data(), wSize, sizeof(T), compare);
+        if (wSize == 0)
+            return T(0);
+        sorted.assign(buffer.begin(), buffer.begin() + wSize);
+        std::nth_element(sorted.begin(), sorted.begin() + wSize/2, sorted.end());
         return sorted[wSize/2];
     }
     template <class T>

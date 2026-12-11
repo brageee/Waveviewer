@@ -1,4 +1,7 @@
 #include "Spectrogram.h"
+#include "Overview.h"
+#include <algorithm>
+#include <cmath>
 
 namespace gui
 {
@@ -30,17 +33,20 @@ namespace gui
         }
         fftwf_free(fftForwardIn);
         fftwf_free(fftForwardOut);
-        fftwf_cleanup();
+        if(texture)
+            glDeleteTextures(1, &texture);
     }
 
-    void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        numSamples = static_cast<int>(src->Count());                
+        overviewSrc = src;
+        numSamples = static_cast<int64_t>(src->Count());
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);                
 
         static ImGuiTableFlags flags = ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_Resizable;// | ImGuiTableFlags_RowBg;// | ImGuiTableFlags_NoBordersInBody;
-        if (ImGui::BeginTable("", 2, flags))
+        if (ImGui::BeginTable("##spectrogramlayout", 2, flags))
         {
-            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetWindowContentRegionWidth()* 0.2f);
+            ImGui::TableSetupColumn("Control", ImGuiTableColumnFlags_WidthFixed, ImGui::GetContentRegionAvail().x* 0.2f);
             ImGui::TableSetupColumn("Plot", ImGuiTableColumnFlags_NoHide);
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -65,27 +71,20 @@ namespace gui
             }
             if(updateDownsampling)
             {
-                samplesPerRowPlot = samplesPerRowPlotMax;
-                float samplesPerBin = (samplesPerRow)/samplesPerRowPlot;
-                std::vector<processing::utils::ExamplePoint> spectrogramDownsampled;
-                processing::utils::PointLttb::Downsample(spectrogram2D.begin(), spectrogram2D.size(), std::back_insert_iterator<std::vector<processing::utils::ExamplePoint>>(spectrogramDownsampled), fftSize*samplesPerRowPlot*realFactor);
-                spectrogram.resize(fftSize*samplesPerRowPlot*realFactor);
-                for (size_t i = 0; i < fftSize*samplesPerRowPlot*realFactor; i++)
-                {
-                    float y = spectrogramDownsampled[i].y;
-                    spectrogram[i] = spectrogramDownsampled[i].y;
-                }
-            
+                DownsampleColumns();
                 updateDownsampling = false;
             }
             if(updatePeriodicXVals)
             {
-                numPeriodicXVals = static_cast<int>(samplesPerRow/markers.xPeriod)+1;
+                if(!(markers.xPeriod > 0))
+                    numPeriodicXVals = 0;
+                else
+                    numPeriodicXVals = static_cast<int>(std::min(samplesPerRow/markers.xPeriod + 1.0, 10000.0));
                 periodicXVals.resize(numPeriodicXVals);
-                int numPeriodDiff = static_cast<int>((markers.xPeriodicReference-currentSampleIndex)/markers.xPeriod);
-                double initVal = markers.xPeriodicReference-numPeriodDiff*markers.xPeriod;
-                while(initVal<0)
-                    initVal +=markers.xPeriod;
+                //First line at or after the left edge (and >= 0), on the reference grid
+                double left = static_cast<double>(std::max<int64_t>(0, currentSampleIndex));
+                double initVal = numPeriodicXVals == 0 ? 0.0 : markers.xPeriodicReference
+                    + std::ceil((left-markers.xPeriodicReference)/markers.xPeriod)*markers.xPeriod;
                 for (size_t i = 0; i < numPeriodicXVals; i++)
                 {
                     periodicXVals[i] = initVal+i*markers.xPeriod;
@@ -102,28 +101,32 @@ namespace gui
         
     }
 
-    void Spectrogram::PlotData(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Spectrogram::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         ImPlot::PushColormap(map);                   
-        static ImPlotHeatmapFlags hm_flags = 0;
         ImGui::BeginChild("PlotData");
-        if(ImPlot::BeginPlot("##Heatmap1", ImVec2(-1,0.9f*ImGui::GetWindowHeight())))
-        {                            
+        const float plotHeight = PlotAreaHeight();
+        const float scaleWidth = 6.0f*ImGui::GetFontSize();
+        if(ImPlot::BeginPlot("##Heatmap1", ImVec2(-scaleWidth - ImGui::GetStyle().ItemSpacing.x, plotHeight)))
+        {
+            ImPlot::SetupAxes("Samples", "Frequency [Hz]");                            
             if(setXAxis) 
             {
-               ImPlot::SetupAxisLimits(ImAxis_X1,axis.X.Min,axis.X.Max,ImGuiCond_Always);
+               ImPlot::SetupAxisLimits(ImAxis_X1,axis.X.Min,axis.X.Max,ImPlotCond_Always);
                setXAxis = false;
             }
             if(setYAxis)
             {
-                ImPlot::SetupAxisLimits(ImAxis_Y1,axis.Y.Min,axis.Y.Max,ImGuiCond_Always);
+                ImPlot::SetupAxisLimits(ImAxis_Y1,axis.Y.Min,axis.Y.Max,ImPlotCond_Always);
                 setYAxis = false;
             }           
             ImPlot::SetupAxisFormat(ImAxis_X1, "%.0f");
                 
             ImPlotPoint p1 {static_cast<double>(xAxisMin),yMin};
             ImPlotPoint p2 {static_cast<double>(xAxisMax),yMax};
-            ImPlot::PlotHeatmap("##spectrogram", spectrogram.data(), fftSize*realFactor, samplesPerRowPlot, yMinPSD, yMaxPSD, NULL,p1,p2,hm_flags);
+            UpdateTexture();
+            if(texture)
+                ImPlot::PlotImage("##spectrogram", (ImTextureID)(intptr_t)texture, p1, p2);
             if(markers.displayXMarkers)
             {                            
                 ImPlot::DragLineX(markers.XmarkerTD0ID,&markers.XmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
@@ -133,8 +136,7 @@ namespace gui
             }   
             if(markers.xPeriodic)
             {
-                ImPlot::SetNextLineStyle(ImVec4(0.3f, 0.7f, 0.2f, 0.700f), 1.0f);  
-                ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals);
+                ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
             }
             if(markers.displayYMarkers)
             {
@@ -147,7 +149,7 @@ namespace gui
             if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow)
             {
                 updatePlots = true;
-                currentSampleIndex = axis.X.Min;
+                currentSampleIndex = AxisToSample(axis.X.Min);
                 if(axis.X.Min<0)
                 {
                     currentSampleIndex = 0;
@@ -170,12 +172,22 @@ namespace gui
                 axis.Y.Max = yMax;
                 setYAxis = true;
             }
-            samplesPerRow = axis.X.Max-axis.X.Min;             
+            if(std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
+                updatePlots = true;
+            samplesPerRow = std::max<int64_t>(AxisToSample(axis.X.Max-axis.X.Min), 1);             
             ImPlot::EndPlot();
-        }           
+        }
+        ImGui::SameLine();
+        ImPlot::ColormapScale("Power [dBFS]", yMinPSD, yMaxPSD, ImVec2(scaleWidth, plotHeight), "%.0f", 0, map);           
                 
+        if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow + windowLength, numSamples))
+        {
+            setXAxis = true;                       
+            setYAxis = true;
+            updatePlots = true;            
+        }
         ImGui::SetNextItemWidth(-1);
-        if(ImGui::SliderInt("##sampleSlider", &currentSampleIndex, 0, numSamples-samplesPerRow-windowLength))
+        if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow + windowLength, numSamples))
         {
             setXAxis = true;                       
             setYAxis = true;
@@ -185,10 +197,11 @@ namespace gui
         //usleep(1000);
     }
 
-    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<float>> src, int &currentSampleIndex)
+    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<float>> src, int64_t &currentSampleIndex)
     {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);
         int miniPSDFFTSize = 256;    
-        auto samples = src->GetSamples(currentSampleIndex, miniPSDFFTSize);
+        auto samples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
         samplingRate = src->Rate();
         vf samplesWindow(samples.get()->begin(), samples.get()->end());            
         processing::transforms::PowerSpectrumWindowLog(samplesWindow, miniPowerWindow, miniPSDFFTSize, miniPSDFFTSize, 1, 1, WINDOW_HAMMING);
@@ -196,7 +209,7 @@ namespace gui
         float hzPerBin = samplingRate/miniPSDFFTSize;                    
         for (int i = 0; i < miniPSDFFTSize/2; i++)
         {
-            miniBinIndices[i] = i*hzPerBin+hzPerBin/2;
+            miniBinIndices[i] = i*hzPerBin;
             if(initYMinMax)
             {
                 if(miniPowerWindow[miniPSDFFTSize/2+i] > yMaxPSD)
@@ -208,41 +221,33 @@ namespace gui
         initYMinMax = false;               
         vf miniTemp(miniPowerWindow.begin()+miniPSDFFTSize/2,miniPowerWindow.end());
         miniPowerWindow = miniTemp;
-        int numFFTs = samplesPerRow/windowShift;
-        if(numFFTs < 1)
-            numFFTs = 1;
-        spectrogram.resize(numFFTs*fftSize/2);
-        spectrogram2D.resize(numFFTs*fftSize/2);
-        //Setup windowing taps        
+        int64_t shift = windowShift;
+        const int numFFTs = NumFFTs(fftSize/2, shift);
+        spectrogramFull.assign(static_cast<size_t>(numFFTs)*(fftSize/2), 0.0f);
+        numFFTsFull = numFFTs;
+        //Setup windowing taps
         std::vector<float> windowTaps(windowLength);
-        SetupWindow(windowType, windowLength, windowTaps); 
+        SetupWindow(windowType, windowLength, windowTaps);
         for (int i = 0; i < numFFTs; i++)
-        {            
-            auto samples = src->GetSamples(currentSampleIndex+i*windowShift,windowLength);
+        {
+            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*shift, windowLength);
             vcf samplesWindow(samples.get()->begin(), samples.get()->end());
-            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);
-            int idx = 0;
+            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps, true);
+            size_t idx = 0;
             for (int j = 0; j < fftSize/2; j++)
-            {                
-                idx = (fftSize/2-1-j)*numFFTs+i;
-                spectrogram[idx] = powerWindow[fftSize/2+j];                    
-                spectrogram2D[idx].x = static_cast<float>(idx);
-                spectrogram2D[idx].y = powerWindow[fftSize/2+j];                
+            {
+                idx = static_cast<size_t>(fftSize/2-1-j)*numFFTs+i;
+                spectrogramFull[idx] = powerWindow[fftSize/2+j];                    
             }            
         }
                     
-        if(numFFTs>samplesPerRowPlotMax)       
-        {
-            updateDownsampling = true;   
-        } else
-        {
-            samplesPerRowPlot = numFFTs;                       
-        }
+        updateDownsampling = true;
 
         //Setup y axis limits                                
         hzPerBin = samplingRate/fftSize;                    
-        yMin = hzPerBin/2;
-        yMax = (fftSize/2-1)*hzPerBin + hzPerBin/2;        
+        // Image rows are bins 0 .. N/2-1, each cell centred on k*fs/N
+        yMin = -hzPerBin/2;
+        yMax = (fftSize/2)*hzPerBin - hzPerBin/2;        
         if(setYAxis)
         {
             axis.Y.Min = yMin;
@@ -250,11 +255,12 @@ namespace gui
         }                                                                                                                         
     } //End UpdateData float
 
-    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int &currentSampleIndex)
-    {        
+    void Spectrogram::UpdateData(std::shared_ptr<SampleSource<std::complex<float>>> src, int64_t &currentSampleIndex)
+    {
+        ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);        
         //Mini power spectrum window 
         int miniPSDFFTSize = 256;                
-        auto miniSamples = src->GetSamples(currentSampleIndex, miniPSDFFTSize);
+        auto miniSamples = GetSamplesPadded(*src, currentSampleIndex, miniPSDFFTSize);
         samplingRate = src->Rate();
         vcf miniSamplesWindow(miniSamples.get()->begin(), miniSamples.get()->end());            
         processing::transforms::PowerSpectrumWindowLog(miniSamplesWindow, miniPowerWindow, miniPSDFFTSize, miniPSDFFTSize, 1, 1, WINDOW_HAMMING);
@@ -262,7 +268,7 @@ namespace gui
         float hzPerBin = samplingRate/miniPowerWindow.size();                    
         for (int i = 0; i < miniPowerWindow.size(); i++)
         {
-            miniBinIndices[i] = -samplingRate/2+i*hzPerBin+hzPerBin/2;
+            miniBinIndices[i] = -samplingRate/2+i*hzPerBin;
             if(initYMinMax)
             {
                 if(miniPowerWindow[i] > yMaxPSD)
@@ -273,11 +279,10 @@ namespace gui
         } 
         initYMinMax = false;
         //Spectrogram
-        int numFFTs = samplesPerRow/windowShift;
-        if(numFFTs < 1)
-            numFFTs = 1;         
-        spectrogram.resize(numFFTs*fftSize);
-        spectrogram2D.resize(numFFTs*fftSize);
+        int64_t shift = windowShift;
+        const int numFFTs = NumFFTs(fftSize, shift);
+        spectrogramFull.assign(static_cast<size_t>(numFFTs)*fftSize, 0.0f);
+        numFFTsFull = numFFTs;
         //Setup windowing taps        
         std::vector<float> windowTaps(windowLength);
         SetupWindow(windowType, windowLength, windowTaps); 
@@ -285,34 +290,27 @@ namespace gui
         //auto t1 = high_resolution_clock::now();
         for (int i = 0; i < numFFTs; i++)
         {            
-            auto samples = src->GetSamples(currentSampleIndex+i*windowShift,windowLength);
-            vcf samplesWindow(samples.get()->begin(), samples.get()->end());  
-            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);            
-            int idx = 0;
+            auto samples = GetSamplesPadded(*src, static_cast<int64_t>(currentSampleIndex)+static_cast<int64_t>(i)*shift, windowLength);
+            vcf samplesWindow(samples.get()->begin(), samples.get()->end());
+            processing::transforms::SpectrogramFFT(samplesWindow, powerWindow, windowLength, fftSize, windowType, fftwForwardPlans[fftSizeIndex], fftForwardIn, fftForwardOut, windowTaps);
+            size_t idx = 0;
             for (int j = 0; j < fftSize; j++)
-            {                
-                idx = (fftSize-1-j)*numFFTs+i;
-                spectrogram[idx] = powerWindow[j];                    
-                spectrogram2D[idx].x = static_cast<float>(idx);
-                spectrogram2D[idx].y = powerWindow[j];             
+            {
+                idx = static_cast<size_t>(fftSize-1-j)*numFFTs+i;
+                spectrogramFull[idx] = powerWindow[j];                    
             }            
         }
         //auto t2 = high_resolution_clock::now();
         //auto ms_int = duration_cast<milliseconds>(t2 - t1);
         //std::cout << "FFTs took " <<  ms_int.count() << " milliseconds" << std::endl;
         //Downsample            
-        if(numFFTs>samplesPerRowPlotMax)       
-        {
-            updateDownsampling = true;   
-        } else
-        {
-            samplesPerRowPlot = numFFTs;                      
-        }
+        updateDownsampling = true;
 
         //Setup y axis limits                                
         hzPerBin = samplingRate/fftSize;                    
-        yMin = -samplingRate/2 + hzPerBin/2;
-        yMax = -samplingRate/2 + (fftSize-1)*hzPerBin + hzPerBin/2;        
+        // Image rows are bins -N/2 .. N/2-1, each cell centred on k*fs/N
+        yMin = -samplingRate/2 - hzPerBin/2;
+        yMax = samplingRate/2 - hzPerBin/2;        
         if(setYAxis)
         {
             axis.Y.Min = yMin;
@@ -320,9 +318,9 @@ namespace gui
         }                                                                                                                           
     } //End UpdateData complex<float>
 
-    void Spectrogram::ShowControls(int &currentSampleIndex, Markers &markers, bool &updatePlots)
+    void Spectrogram::ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {        
-        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetWindowContentRegionWidth() * 0.2f, -1));
+        ImGui::BeginChild("ControlChild");//, ImVec2(ImGui::GetContentRegionAvail().x * 0.2f, -1));
         //ImGui::Text("Display parameters");
         ImGui::Text("Start sample");        
         ImGui::SetNextItemWidth(180);                 
@@ -330,7 +328,8 @@ namespace gui
         currentSampleIndexStr = std::to_string(currentSampleIndex);
         if(gui::InputStrAndEvaluateToInt("##spsampleIndexStr",currentSampleIndexStr))
         {         
-            currentSampleIndex = std::stoi(currentSampleIndexStr);
+            currentSampleIndex = std::stoll(currentSampleIndexStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);
             //Check if we went out-of-bounds with out expression
             if(currentSampleIndex < 0)
                     currentSampleIndex = 0;            
@@ -345,7 +344,8 @@ namespace gui
         samplesPerRowStr = std::to_string(samplesPerRow);
         if(gui::InputStrAndEvaluateToInt("##spsamplesPerRowStr",samplesPerRowStr))
         {
-            samplesPerRow = std::stoi(samplesPerRowStr);
+            samplesPerRow = std::stoll(samplesPerRowStr);
+            ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);
             if(samplesPerRow<1)
                 samplesPerRow = 1; 
             
@@ -362,6 +362,8 @@ namespace gui
         {
             currentSampleIndex = 0;
             samplesPerRow = numSamples-windowLength-1;
+            if(samplesPerRow < 1)
+                samplesPerRow = 1;
         } 
         axis.X.Min = currentSampleIndex;
         axis.X.Max = axis.X.Min+samplesPerRow;   
@@ -371,6 +373,8 @@ namespace gui
         {
             if(samplesPerRowPlotMax<10)
                 samplesPerRowPlotMax = 10;
+            if(samplesPerRowPlotMax>8192)
+                samplesPerRowPlotMax = 8192;
             updateDownsampling = true;
         }
         ImGui::Text("Spectral parameters");
@@ -395,9 +399,11 @@ namespace gui
             updatePlots = true;
         if(windowLength>fftSize)
             windowLength = fftSize;
+        if(windowLength < 1)
+            windowLength = 1;
         ImGui::Text("Window shift");
-        ImGui::InputInt("##windowshift", &windowShift);
-            //updatePlots = true;
+        if(ImGui::InputInt("##windowshift", &windowShift))
+            updatePlots = true;
         if(windowShift < 1)
             windowShift = 1;
         //if(strideLength > fftSize)
@@ -451,6 +457,7 @@ namespace gui
         //map = ImPlotColormap_Greys;
         if (ImPlot::ColormapButton(ImPlot::GetColormapName(map),ImVec2(225,0),map)) {
             map = (map + 1) % ImPlot::GetColormapCount();
+            colormapChanged = true; // MainGui stores the choice in the ini
             // We bust the color cache of our plots so that item colors will
             // resample the new colormap in the event that they have already
             // been created. See documentation in implot.h.
@@ -466,10 +473,108 @@ namespace gui
             ImPlot::SetupAxes(NULL, NULL, ImPlotAxisFlags_NoDecorations, ImPlotAxisFlags_NoDecorations);   
             ImPlot::DragLineY(0,&yMinPSD,ImVec4(1,1,1,1),1,ImPlotDragToolFlags_None);
             ImPlot::DragLineY(1,&yMaxPSD,ImVec4(1,1,1,1),1,ImPlotDragToolFlags_None);                                                       
-            ImPlot::PlotLine("", miniBinIndices.data(), miniPowerWindow.data(), miniBinIndices.size());//,ImPlotLineFlags_None, 0, sizeof(float));                                                
+            ImPlot::PlotLine("##minipsd", miniBinIndices.data(), miniPowerWindow.data(), static_cast<int>(std::min(miniBinIndices.size(), miniPowerWindow.size())));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
             ImPlot::EndPlot();
         } 
         ImGui::EndChild();
     }
 
+
+    // Number of FFT columns for the current view. The full-resolution image is
+    // capped at kMaxSpectrogramCells floats: when the view is zoomed far out,
+    // the hop between FFTs (`shift`, in/out) is widened so the columns still
+    // span the whole view instead of allocating gigabytes.
+    int Spectrogram::NumFFTs(int rows, int64_t &shift) const
+    {
+        constexpr int64_t kMaxSpectrogramCells = int64_t(1) << 25; // 128 MiB of float
+        const int64_t maxFFTs = std::max<int64_t>(kMaxSpectrogramCells / std::max(rows, 1), 1);
+        shift = std::max<int64_t>(shift, 1);
+        int64_t n = samplesPerRow / shift;
+        if (n > maxFFTs) {
+            shift = (samplesPerRow + maxFFTs - 1) / maxFFTs;
+            n = samplesPerRow / shift;
+        }
+        return static_cast<int>(std::clamp<int64_t>(n, 1, maxFFTs));
+    }
+
+    // Reduce the full-resolution image to at most samplesPerRowPlotMax
+    // columns, keeping the strongest value of each bin of columns within
+    // its own frequency row (so short bursts stay visible).
+    void Spectrogram::DownsampleColumns()
+    {
+        const int rows = numFFTsFull > 0 ? static_cast<int>(spectrogramFull.size() / numFFTsFull) : 0;
+        const int cols = std::min(numFFTsFull, samplesPerRowPlotMax);
+        samplesPerRowPlot = std::max(cols, 1);
+        if (rows == 0 || cols == 0) {
+            spectrogram.assign(static_cast<size_t>(samplesPerRowPlot) * std::max(rows, 1), 0.0f);
+            textureDirty = true;
+            return;
+        }
+        if (cols == numFFTsFull) {
+            spectrogram = spectrogramFull;
+            textureDirty = true;
+            return;
+        }
+        spectrogram.assign(static_cast<size_t>(rows) * cols, 0.0f);
+        for (int r = 0; r < rows; r++) {
+            const float *in = spectrogramFull.data() + static_cast<size_t>(r) * numFFTsFull;
+            float *out = spectrogram.data() + static_cast<size_t>(r) * cols;
+            for (int c = 0; c < cols; c++) {
+                const int64_t b0 = static_cast<int64_t>(c) * numFFTsFull / cols;
+                const int64_t b1 = std::max<int64_t>(b0 + 1, static_cast<int64_t>(c + 1) * numFFTsFull / cols);
+                out[c] = *std::max_element(in + b0, in + b1);
+            }
+        }
+        textureDirty = true;
+    }
+
+    // Colour-map the image and upload it, only when the data, colormap or
+    // scale changed.
+    void Spectrogram::UpdateTexture()
+    {
+        const int cols = samplesPerRowPlot;
+        const int rows = cols > 0 ? static_cast<int>(spectrogram.size() / cols) : 0;
+        if (rows == 0 || cols == 0)
+            return;
+        if (!textureDirty && map == textureMap && yMinPSD == textureMin && yMaxPSD == textureMax)
+            return;
+
+        constexpr int kLut = 256;
+        ImU32 lut[kLut];
+        for (int i = 0; i < kLut; i++)
+            lut[i] = ImGui::ColorConvertFloat4ToU32(ImPlot::SampleColormap(i / float(kLut - 1), map));
+        const double range = yMaxPSD - yMinPSD;
+        const double scale = range != 0.0 ? (kLut - 1) / range : 0.0;
+        std::vector<ImU32> pixels(spectrogram.size());
+        for (size_t i = 0; i < spectrogram.size(); i++) {
+            double t = (spectrogram[i] - yMinPSD) * scale;
+            int k = std::isfinite(t) ? static_cast<int>(std::clamp(t, 0.0, double(kLut - 1))) : 0;
+            pixels[i] = lut[k];
+        }
+
+        if (!texture) {
+            glGenTextures(1, &texture);
+            glBindTexture(GL_TEXTURE_2D, texture);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        } else {
+            glBindTexture(GL_TEXTURE_2D, texture);
+        }
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        if (rows != textureRows || cols != textureCols) {
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, cols, rows, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            textureRows = rows;
+            textureCols = cols;
+        } else {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cols, rows, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        }
+        glBindTexture(GL_TEXTURE_2D, 0);
+
+        textureDirty = false;
+        textureMap = map;
+        textureMin = yMinPSD;
+        textureMax = yMaxPSD;
+    }
 }

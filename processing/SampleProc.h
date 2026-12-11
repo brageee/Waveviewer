@@ -14,17 +14,17 @@ public:
     virtual ~SampleProc() {};
     //void invalidateEvent();
     virtual std::unique_ptr<std::vector<Tout>> GetSamples(size_t start, size_t length);
-    virtual void Work(void *input, void *output, int count, size_t sampleid) = 0;    
+    virtual void Work(void *input, void *output, size_t count, int64_t sampleid) = 0;    
     virtual size_t Count() {
         return src->Count();
     };
-    double Rate() {
+    double Rate() override {
         return src->Rate();
     };
 
-    float RelativeBandwidth() {
+    double RelativeBandwidth() override {
         return src->RelativeBandwidth();
-    }; 
+    };
 
     size_t GetHistory() { return history; }
     void SetHistory(size_t h) { history = h; }
