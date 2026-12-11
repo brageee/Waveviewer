@@ -109,6 +109,7 @@ if(WAVEVIEWER_BUILD_GUI)
         gui/Spectrogram.cpp
         gui/Scatterplot.cpp
         gui/Helpers.cpp
+        gui/Overview.cpp
         gui/Fonts/FontAwesome5.cpp
         gui/Fonts/FontAwesome5Brands.cpp
         gui/Fonts/RobotoBold.cpp

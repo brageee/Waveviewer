@@ -27,5 +27,7 @@ namespace gui
             virtual void ShowControls(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots) = 0;
             virtual void PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots) = 0;
             int64_t samplesPerRow;
+            // The signal shown, for the whole-signal overview strip.
+            std::shared_ptr<AbstractSampleSource> overviewSrc;
     };
 }

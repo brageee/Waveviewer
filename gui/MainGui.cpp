@@ -1,4 +1,5 @@
 #include "MainGui.h"
+#include "Overview.h"
 #include "AppIcon.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -1374,6 +1375,7 @@ void MainGui::DeriveSignal()
 
 void MainGui::ReconfigureSignal()
 {
+    InvalidateOverview(); // the signal's samples change
     if(derivationType == INPUT_SOURCE)
     {
 

@@ -1,4 +1,5 @@
 #include "PowerSpectrum.h"
+#include "Overview.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,6 +18,7 @@ namespace gui
 
     void PowerSpectrum::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
+        overviewSrc = src;
         numSamples = static_cast<int64_t>(src->Count());
         ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);
 
@@ -87,7 +89,7 @@ namespace gui
         if(setAxisFit)
             ImPlot::SetNextAxesToFit();  
         ImGui::BeginChild("PlotData");                 
-        if(ImPlot::BeginPlot("##psdplot", ImVec2(-1,0.9f*ImGui::GetWindowHeight())))
+        if(ImPlot::BeginPlot("##psdplot", ImVec2(-1,PlotAreaHeight())))
         { 
 
             /*if(setAxisFit)
@@ -125,6 +127,11 @@ namespace gui
         setAxisFit = false;
         if(numSamples>0)
         {
+            if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow, numSamples))
+            {
+                setAxisFit = true;
+                updatePlots = true;
+            }
             ImGui::SetNextItemWidth(-1);
             if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
             {

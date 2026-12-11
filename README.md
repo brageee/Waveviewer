@@ -84,6 +84,12 @@ the fraction of the signal shown. Drag it, click to jump, or use the mouse wheel
 over it. Positions are 64-bit, so files with more than 2^31 samples work. A
 single view reads at most 2^26 samples (2^24 in the time domain).
 
+Above that bar, every tab shows an overview of the whole signal: the min/max
+envelope of its real part, with the current view as a grey box. Click or drag
+in it to move the view there. Signals up to 2M samples are read in full; longer
+ones are sampled at a few evenly spread points per bucket, so the cost stays
+the same however big the file is (a very short burst can fall between them).
+
 ### Processing ###
 Waveviewer can also perform some processing on signals. For instance filtering or frequency shifting. This is done by right-clicking the signal name at the upper-left corner and choosing an operation. Waveviewer will then perform the chosen operation and display its output in the plot domain(s). Note that Waveviewer only does the processing for the amount of data required to display the output.
 

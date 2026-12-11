@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include "TimeDomain.h"
+#include "Overview.h"
 #include "Helpers.h"
 
 namespace gui
@@ -93,13 +94,15 @@ namespace gui
         if(displayFM) numWins++;
         if(displayPhase) numWins++;  
         ImGui::BeginChild("PlotData");
+        // Share the height above the overview strip and scroll bar between the plots
+        const float plotH = std::max(40.0f, (PlotAreaHeight() + ImGui::GetStyle().ItemSpacing.y) / std::max(numWins, 1.0f) - ImGui::GetStyle().ItemSpacing.y);
         if (ImPlot::BeginAlignedPlots("AlignedGroup")) 
         {             
             const bool showI = displayReal;
             const bool showQ = displayImag && !isReal;
             if(showI || showQ)
             {
-                if(ImPlot::BeginPlot("##tdiq", ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
+                if(ImPlot::BeginPlot("##tdiq", ImVec2(-1, plotH)))
                 {
                     ImPlot::SetupAxes("Samples", isReal ? "Real" : "I/Q");
                     if(!isReal)
@@ -163,7 +166,7 @@ namespace gui
             }
             if(displayAM)
             {                                                                                           
-                if(ImPlot::BeginPlot("##tdam",ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
+                if(ImPlot::BeginPlot("##tdam",ImVec2(-1, plotH)))
                 {                                            
                     ImPlot::SetupAxes("Samples","AM");            
                     if(updateXAxis[2])
@@ -216,7 +219,7 @@ namespace gui
             }
             if(displayFM)
             {                                                                                              
-                if(ImPlot::BeginPlot("##tdfm",ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
+                if(ImPlot::BeginPlot("##tdfm",ImVec2(-1, plotH)))
                 {                                            
                     ImPlot::SetupAxes("Samples","FM");  
                     if(updateXAxis[3])
@@ -269,7 +272,7 @@ namespace gui
             }
             if(displayPhase)
             {                                                                                              
-                if(ImPlot::BeginPlot("##tdphase",ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
+                if(ImPlot::BeginPlot("##tdphase",ImVec2(-1, plotH)))
                 {                                            
                     ImPlot::SetupAxes("Samples","Phase"); 
                      if(updateXAxis[4])
@@ -326,6 +329,12 @@ namespace gui
             
             if(numWins>0)
             {
+                if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow, numSamples))
+                {                                                                  
+                    axis.X.Min = currentSampleIndex;
+                    axis.X.Max = axis.X.Min+samplesPerRow;     
+                    updatePlots = true;                              
+                }
                 ImGui::SetNextItemWidth(-1);                    
                 if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
                 {                                                                  

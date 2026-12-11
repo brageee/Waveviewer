@@ -1,4 +1,5 @@
 #include "Spectrogram.h"
+#include "Overview.h"
 #include <algorithm>
 #include <cmath>
 
@@ -38,6 +39,7 @@ namespace gui
 
     void Spectrogram::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
+        overviewSrc = src;
         numSamples = static_cast<int64_t>(src->Count());
         ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples, windowLength);                
 
@@ -103,7 +105,7 @@ namespace gui
     {
         ImPlot::PushColormap(map);                   
         ImGui::BeginChild("PlotData");
-        const float plotHeight = 0.9f*ImGui::GetWindowHeight();
+        const float plotHeight = PlotAreaHeight();
         const float scaleWidth = 6.0f*ImGui::GetFontSize();
         if(ImPlot::BeginPlot("##Heatmap1", ImVec2(-scaleWidth - ImGui::GetStyle().ItemSpacing.x, plotHeight)))
         {
@@ -178,6 +180,12 @@ namespace gui
         ImGui::SameLine();
         ImPlot::ColormapScale("Power [dBFS]", yMinPSD, yMaxPSD, ImVec2(scaleWidth, plotHeight), "%.0f", 0, map);           
                 
+        if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow + windowLength, numSamples))
+        {
+            setXAxis = true;                       
+            setYAxis = true;
+            updatePlots = true;            
+        }
         ImGui::SetNextItemWidth(-1);
         if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow + windowLength, numSamples))
         {

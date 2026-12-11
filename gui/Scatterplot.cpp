@@ -1,4 +1,5 @@
 #include "Scatterplot.h"
+#include "Overview.h"
 
 namespace gui
 {
@@ -15,6 +16,7 @@ namespace gui
 
     void Scatterplot::Update(std::shared_ptr<AbstractSampleSource> src, int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
+        overviewSrc = src;
         numSamples = static_cast<int64_t>(src->Count());
         ClampView(currentSampleIndex, samplesPerRow, numSamples, kMaxViewSamples);    
         isReal = src->RealSignal();    
@@ -68,7 +70,7 @@ namespace gui
             ImPlot::SetNextAxesToFit(); 
         //Plot scatterplot   
         ImGui::BeginChild("PlotData");
-        if(ImPlot::BeginSubplots("##scatter", numRows, numCols, ImVec2(-1,0.9f*ImGui::GetWindowHeight()), flags))
+        if(ImPlot::BeginSubplots("##scatter", numRows, numCols, ImVec2(-1,PlotAreaHeight()), flags))
         { 
             for (size_t i = 0; i < numRows * numCols; i++)
             {
@@ -88,6 +90,11 @@ namespace gui
         setAxisFit = false;
         if(numSamples>0)
         {
+            if(gui::OverviewStrip("##overview", overviewSrc, currentSampleIndex, samplesPerRow, numSamples))
+            {
+                setAxisFit = true;
+                updatePlots = true;
+            }
             ImGui::SetNextItemWidth(-1);
             if(gui::ViewScrollbar("##sampleScroll", currentSampleIndex, samplesPerRow, numSamples))
             {
