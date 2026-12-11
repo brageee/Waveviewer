@@ -111,6 +111,9 @@ struct OFDMDemodVars{
     std::vector<int> pilotCarrierIndices;   
     char pilotsChar[1000] = {};
     bool pilotCarrierEq = false;
+    /** Pilot phase is estimated over fixed blocks of this many symbols, counted
+     *  from the symbol reference, so the result does not depend on the view. */
+    int pilotEqBlockSymbols = 32;
     int numSymsToEstimateOffset = 100;
 };
 

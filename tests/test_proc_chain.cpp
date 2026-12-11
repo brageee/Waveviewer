@@ -303,6 +303,24 @@ TEST_CASE("OFDMDemod")
         auto y = demod.GetSamples(0, 256);
         REQUIRE(y != nullptr);
     }
+    SUBCASE("pilot equalisation is scroll invariant") {
+        // Rotate the signal so the equaliser has a real correction to make.
+        std::vector<cf> rotated(signal);
+        for (size_t n = 0; n < rotated.size(); n++)
+            rotated[n] *= std::polar(1.0f, 0.3f + 2e-5f * static_cast<float>(n));
+        auto rsrc = std::make_shared<VectorSource<cf>>(rotated, FS);
+        v.pilotCarrierEq = true;
+        v.pilotCarrierIndices = {4, 12, 20, 28, 36, 44, 52, 60};
+        for (int block : {1, 7, 32, 1000}) {
+            for (int64_t ref : {int64_t(0), int64_t(5 * (fft + cp) + 3)}) {
+                v.pilotEqBlockSymbols = block;
+                v.sampleReference = ref;
+                OFDMDemod<cf> eq(rsrc, v);
+                INFO("block=" << block << " ref=" << ref);
+                CheckScrollInvariant(eq, 1e-4f);
+            }
+        }
+    }
 }
 
 TEST_CASE("Chained blocks stay scroll invariant")

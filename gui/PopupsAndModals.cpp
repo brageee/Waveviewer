@@ -228,6 +228,12 @@ namespace gui
             ImGui::Text("Pilot carriers:");    
             ImGui::SameLine();
             ImGui::InputText("##pilots", vars.pilotsChar, 1000);            
+            ImGui::Text("Symbols per estimate:");
+            ImGui::SameLine();
+            ImGui::InputInt("##pilotblock", &vars.pilotEqBlockSymbols);
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("The pilot phase is averaged over fixed blocks of this many symbols,\ncounted from the symbol reference, so it does not change when you scroll.");
+            if (vars.pilotEqBlockSymbols < 1) vars.pilotEqBlockSymbols = 1;
             if(!vars.pilotCarrierEq) ImGui::EndDisabled();
             if (ImGui::Button("OK"))
             {                            

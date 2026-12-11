@@ -42,6 +42,7 @@ private:
     int numPilotCarriers = 0;
     std::vector<int> pilotCarrierIndices;
     bool pilotCarrierEq = false;
+    int pilotEqBlockSymbols = 32;
     std::vector<float> pilotPhaseError;
     std::vector<DataPoint> interPoints;
     

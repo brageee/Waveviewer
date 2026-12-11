@@ -49,6 +49,7 @@ void OFDMDemod<std::complex<float>>::Reconfigure(OFDMDemodVars vars)
     initFreqShift = vars.initFreqShift;
     numSymsToEstimateOffset = vars.numSymsToEstimateOffset;
     pilotCarrierEq = vars.pilotCarrierEq;
+    pilotEqBlockSymbols = std::max(1, vars.pilotEqBlockSymbols);
 
     // Keep only pilot indices that are real carriers, sorted and unique
     // (the spline interpolator needs strictly increasing x values).
@@ -106,14 +107,41 @@ std::unique_ptr<std::vector<T>> OFDMDemod<T>::GetSamples(size_t start, size_t le
     const int64_t qa = q0 + n0 / fftSize;
     const int64_t qb = q0 + n1 / fftSize;
     const int64_t numSymbols = qb - qa + 1;
-    const int64_t srcStart = ofdmSymStartRef + qa * ofdmSymLen;
+    if (!pilotCarrierEq)
+    {
+        // Every symbol demodulates on its own: one pass over the range.
+        const int64_t srcStart = ofdmSymStartRef + qa * ofdmSymLen;
+        auto samples = GetSamplesPadded(*this->src, srcStart, static_cast<size_t>(numSymbols * ofdmSymLen));
+        std::vector<T> demod(static_cast<size_t>(numSymbols * fftSize));
+        Work(samples.get(), &demod, samples->size(), srcStart);
+        const int64_t offset = n0 - (qa - q0) * fftSize;
+        std::copy(demod.begin() + offset, demod.begin() + offset + static_cast<int64_t>(length), dest->begin());
+        return dest;
+    }
 
-    auto samples = GetSamplesPadded(*this->src, srcStart, static_cast<size_t>(numSymbols * ofdmSymLen));
-    std::vector<T> demod(static_cast<size_t>(numSymbols * fftSize));
-    Work(samples.get(), &demod, samples->size(), srcStart);
+    // Pilot equalisation averages over several symbols. To keep the result
+    // independent of the view, symbols are grouped in fixed blocks of
+    // pilotEqBlockSymbols counted from the symbol reference (q = 0), clipped
+    // to the symbols that exist. Each block is demodulated whole and its own
+    // estimate is applied to it.
+    const int64_t qLast = q0 + static_cast<int64_t>(Count() / fftSize) - 1;
+    const int64_t K = pilotEqBlockSymbols;
+    for (int64_t b = FloorDiv(qa, K); b <= FloorDiv(qb, K); b++)
+    {
+        const int64_t bq0 = std::max(b * K, q0);
+        const int64_t bq1 = std::min(b * K + K - 1, qLast);
+        const int64_t bSyms = bq1 - bq0 + 1;
+        const int64_t srcStart = ofdmSymStartRef + bq0 * ofdmSymLen;
+        auto samples = GetSamplesPadded(*this->src, srcStart, static_cast<size_t>(bSyms * ofdmSymLen));
+        std::vector<T> demod(static_cast<size_t>(bSyms * fftSize));
+        Work(samples.get(), &demod, samples->size(), srcStart);
 
-    const int64_t offset = n0 - (qa - q0) * fftSize;
-    std::copy(demod.begin() + offset, demod.begin() + offset + static_cast<int64_t>(length), dest->begin());
+        // Copy the part of this block that falls inside [n0, n1].
+        const int64_t blockN0 = (bq0 - q0) * fftSize;
+        const int64_t from = std::max(n0, blockN0);
+        const int64_t to = std::min(n1, blockN0 + bSyms * fftSize - 1);
+        std::copy(demod.begin() + (from - blockN0), demod.begin() + (to - blockN0) + 1, dest->begin() + (from - n0));
+    }
     return dest;
 }
 
@@ -312,9 +340,9 @@ void OFDMDemod<std::complex<float>>::Work(void* input, void* output, size_t coun
         bool through = false;
         for (size_t i = 0; i < numPilotCarriers; i++)
         {
-            pilotPhaseError[i] /= numSymbols;
             if(pilotSymCount[i]>numSymbols/4)
             {
+                pilotPhaseError[i] /= pilotSymCount[i];
                 //unwrap phase trajectory
                 if(!refSet)
                 {
