@@ -1,7 +1,18 @@
 
 Waveviewer is a tool to analyze signals. It builds on Windows (MSYS2 UCRT64), Linux and macOS.
 
+[![CI](https://github.com/brageee/Waveviewer/actions/workflows/ci.yml/badge.svg)](https://github.com/brageee/Waveviewer/actions/workflows/ci.yml)
+
 <img src="gui/Images/screenshot1.png" alt="Power spectrum" width="600" height="300">
+
+## Download ##
+
+Prebuilt binaries for Windows and Linux (x86-64) are on the
+[releases page](https://github.com/brageee/Waveviewer/releases). Unpack and run
+`waveviewer` (or `waveviewer.exe`); nothing needs installing. The Linux build
+needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later) and
+an OpenGL 3.3 driver. The binaries include FFTW and are distributed under the
+GPL as a result; see `THIRD_PARTY.md` in the archive.
 
 ## Building ##
 
@@ -137,3 +148,13 @@ The OFDM equalizer contains a spline interpolator obtained from https://kluge.in
 Some fields such as Sample index and Samples/Row can be evaluated (e.g. 10*2+5 = 25). I have used https://github.com/ArashPartow/exprtk expression evaluator.
 
 Tests use https://github.com/doctest/doctest.
+
+## Releasing ##
+
+1. Set the version in `CMakeLists.txt` (`project(waveviewer VERSION x.y.z)`).
+2. Commit, then tag and push: `git tag vx.y.z && git push origin vx.y.z`.
+
+The *Release* workflow checks that the tag matches the version, builds and
+tests on Linux and Windows, and publishes both archives as a GitHub release.
+Run it by hand (*Actions > Release > Run workflow*) for a dry run that only
+builds the archives.

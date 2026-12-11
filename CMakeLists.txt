@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(waveviewer VERSION 0.2.0 LANGUAGES C CXX)
+project(waveviewer VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -121,6 +121,7 @@ if(WAVEVIEWER_BUILD_GUI)
         gui/Fonts/RobotoRegular.cpp
     )
     target_include_directories(waveviewer PRIVATE gui)
+    target_compile_definitions(waveviewer PRIVATE WAVEVIEWER_VERSION="${PROJECT_VERSION}")
     target_link_libraries(waveviewer PRIVATE
         waveviewer_core waveviewer_appcore implot imgui_filebrowser glad waveviewer_options)
 

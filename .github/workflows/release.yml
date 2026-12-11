@@ -1,0 +1,142 @@
+name: Release
+
+# Push a tag such as v1.0.0 to build the Linux and Windows binaries and
+# publish them as a GitHub release. The tag must match the version in
+# CMakeLists.txt (project(waveviewer VERSION x.y.z)).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:   # dry run: builds the packages without releasing
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          version=$(sed -n 's/^project(waveviewer VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          echo "CMake version: $version"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "v$version" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match CMakeLists.txt version $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: version
+    runs-on: ubuntu-latest
+    # Built on Ubuntu 22.04 (glibc 2.35) so the binary also runs on older distros
+    container: ubuntu:22.04
+    env:
+      NAME: waveviewer-v${{ needs.version.outputs.version }}-linux-x64
+    steps:
+      - name: Install dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential cmake ninja-build pkg-config file \
+            libfftw3-dev libgl-dev \
+            libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols
+
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # libglfw3-dev is not installed, so glfw is fetched and linked
+      # statically (it loads X11/Wayland at runtime). FFTW and the C++
+      # runtime are linked statically too; only libc, libm and libGL remain.
+      - name: Configure
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          -DWAVEVIEWER_BUILD_TESTS=ON
+          -DFFTW_LIBRARIES=/usr/lib/x86_64-linux-gnu/libfftw3f.a
+          "-DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++ -static-libgcc"
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: |
+          ./build/waveviewer --version
+          packaging/package.sh build "$NAME"
+          file "$NAME/waveviewer"
+          echo "Shared libraries:"; ldd "$NAME/waveviewer"
+          tar czf "$NAME.tar.gz" "$NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: ${{ env.NAME }}.tar.gz
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    env:
+      NAME: waveviewer-v${{ needs.version.outputs.version }}-windows-x64
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git zip
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-glfw
+            mingw-w64-ucrt-x86_64-fftw
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package
+        run: |
+          ./build/waveviewer.exe --version
+          strip build/waveviewer.exe
+          packaging/package.sh build "$NAME"
+          echo "DLLs outside Windows:"; ldd "$NAME/waveviewer.exe" | grep -vi '/c/windows/' || true
+          zip -r "$NAME.zip" "$NAME"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: ${{ env.NAME }}.zip
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [version, linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --title "Waveviewer $GITHUB_REF_NAME" --generate-notes \
+            ./*.tar.gz ./*.zip
