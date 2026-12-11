@@ -540,7 +540,7 @@ void MainGui::Update()
         }
         //ImGui::Text("FPS: %.2f", ImGui::GetIO().Framerate);        
         ImGui::TableNextColumn();
-        if((markers.displayXMarkers || markers.displayYMarkers) && currentSampleSource != nullptr) ShowMarkerTable();
+        if((CurrentMarkers().displayXMarkers || CurrentMarkers().displayYMarkers) && currentSampleSource != nullptr) ShowMarkerTable();
         ImGui::EndTable();
     }
     
@@ -557,7 +557,7 @@ void MainGui::Update()
                 plotType = 0;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                td->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                td->Update(currentSampleSource, currentSampleIndex, viewMarkers[0], updatePlots);
                 prevPlotType = 0;
                 ImGui::EndTabItem();
             }
@@ -566,7 +566,7 @@ void MainGui::Update()
                 plotType = 1;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                psd->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                psd->Update(currentSampleSource, currentSampleIndex, viewMarkers[1], updatePlots);
                 prevPlotType = 1;
                 ImGui::EndTabItem();
             }
@@ -576,7 +576,7 @@ void MainGui::Update()
                 plotType = 2;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                spectrogram->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                spectrogram->Update(currentSampleSource, currentSampleIndex, viewMarkers[2], updatePlots);
                 prevPlotType = 2;
                 ImGui::EndTabItem();
             }
@@ -586,7 +586,7 @@ void MainGui::Update()
                 plotType = 3;
                 if(prevPlotType != plotType)
                     updatePlots = true;
-                scatterplot->Update(currentSampleSource, currentSampleIndex, markers, updatePlots);
+                scatterplot->Update(currentSampleSource, currentSampleIndex, viewMarkers[3], updatePlots);
                 prevPlotType = 3;
                 ImGui::EndTabItem();
             }
@@ -814,6 +814,7 @@ void MainGui::ShowTreeStructure(std::shared_ptr<AbstractSampleSource> src)
 
 void MainGui::ShowMarkerTable()
 {
+    Markers &markers = CurrentMarkers();
     int numColumns = 0;
     if(markers.displayXMarkers) numColumns++;
     if(markers.displayYMarkers) numColumns++;
@@ -829,51 +830,52 @@ void MainGui::ShowMarkerTable()
         ImGuiTableFlags markertableflags = ImGuiTableFlags_Borders;// | ImGuiTableFlags_RowBg;
         if(markers.displayXMarkers)
         {
-            if (ImGui::BeginTable("Xmarkers", 4, markertableflags))
+            // Column meaning follows the tab: time domain and spectrogram
+            // have x in samples, the power spectrum in Hz, the scatter plot in I.
+            const bool xInSamples = plotType == 0 || plotType == 2;
+            const bool xInHz = plotType == 1;
+            const double rate = currentSampleSource->Rate();
+            const int xCols = xInSamples ? 4 : (xInHz ? 3 : 2);
+            if (ImGui::BeginTable("Xmarkers", xCols, markertableflags))
             {
                 ImGui::TableSetupColumn("X markers");
-                ImGui::TableSetupColumn("Samples");
-                ImGui::TableSetupColumn("Time (sec)");
-                ImGui::TableSetupColumn("1/Time");
+                if(xInSamples)
+                {
+                    ImGui::TableSetupColumn("Samples");
+                    ImGui::TableSetupColumn("Time (sec)");
+                    ImGui::TableSetupColumn("1/Time");
+                }
+                else if(xInHz)
+                {
+                    ImGui::TableSetupColumn("Frequency (Hz)");
+                    ImGui::TableSetupColumn("1/Freq (sec)");
+                }
+                else
+                    ImGui::TableSetupColumn("I");
                 ImGui::TableHeadersRow();
-                //Marker 0
-                ImGui::TableNextColumn();
-                ImGui::Text("M1");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD0);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD0/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (markers.XmarkerTD0 == 0) ? 0 : currentSampleSource->Rate()/markers.XmarkerTD0);
-                //Marker 1
-                ImGui::TableNextColumn();
-                ImGui::Text("M2");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD1);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", markers.XmarkerTD1/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (markers.XmarkerTD1 == 0) ? 0 : currentSampleSource->Rate()/markers.XmarkerTD1);
-                //Diff
-                float diffx = markers.XmarkerTD1-markers.XmarkerTD0;
-                ImGui::TableNextColumn();
-                ImGui::Text("Diff");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", diffx);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", diffx/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (diffx == 0) ? 0 : currentSampleSource->Rate()/diffx);
-                //Center
-                float centerx = (markers.XmarkerTD1+markers.XmarkerTD0)/2;
-                ImGui::TableNextColumn();
-                ImGui::Text("Center");
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", centerx);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", centerx/currentSampleSource->Rate());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.4f", (centerx == 0) ? 0 : currentSampleSource->Rate()/centerx);                
+                auto row = [&](const char *name, double v)
+                {
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(name);
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%.4f", v);
+                    if(xInSamples)
+                    {
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%.4f", v/rate);
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%.4f", (v == 0) ? 0 : rate/v);
+                    }
+                    else if(xInHz)
+                    {
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%.6g", (v == 0) ? 0 : 1.0/v);
+                    }
+                };
+                row("M1", markers.XmarkerTD0);
+                row("M2", markers.XmarkerTD1);
+                row("Diff", markers.XmarkerTD1-markers.XmarkerTD0);
+                row("Center", (markers.XmarkerTD1+markers.XmarkerTD0)/2);
                 ImGui::EndTable();
             }            
         }
@@ -884,7 +886,8 @@ void MainGui::ShowMarkerTable()
             if (ImGui::BeginTable("Ymarkers", 2, markertableflags))
             {                
                 ImGui::TableSetupColumn("Y markers");
-                ImGui::TableSetupColumn("Values");                
+                static const char *yUnits[4] = {"Value", "Power", "Frequency (Hz)", "Q"};
+                ImGui::TableSetupColumn(yUnits[(plotType >= 0 && plotType < 4) ? plotType : 0]);
                 ImGui::TableHeadersRow();
                 //Marker 0
                 ImGui::TableNextColumn();
@@ -950,8 +953,11 @@ void MainGui::ShowSaveRange()
             }
         else if(rangeType == 1)
         {
-            rangeMin = markers.XmarkerTD0;
-            rangeMax = markers.XmarkerTD1;
+            // Spectrogram x markers are in samples too; other tabs' x axes
+            // are not, so use the time-domain markers for them.
+            const Markers &m = plotType == 2 ? viewMarkers[2] : viewMarkers[0];
+            rangeMin = std::min(m.XmarkerTD0, m.XmarkerTD1);
+            rangeMax = std::max(m.XmarkerTD0, m.XmarkerTD1);
         }
         else if (rangeType == 2)
         {

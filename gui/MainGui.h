@@ -11,6 +11,7 @@
 #include <map>
 #include <chrono>
 #include <memory>
+#include <array>
 
 #include "Fonts/Fonts.h"
 #include "imfilebrowser.h"
@@ -108,8 +109,10 @@ namespace gui
             bool deriveSignal = false;
             DerivationType derivationType = REAL;
 
-            //X,Y markers
-            Markers markers;
+            //X,Y markers, one set per tab (indexed by plotType): each tab has
+            //its own axes (samples, Hz, I/Q), so sharing them made no sense.
+            std::array<Markers, 4> viewMarkers;
+            Markers &CurrentMarkers() { return viewMarkers[(plotType >= 0 && plotType < 4) ? plotType : 0]; }
 
             //Misc
             bool showError = false;

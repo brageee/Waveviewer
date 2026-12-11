@@ -82,6 +82,23 @@ namespace gui
                         ImPlot::SetupAxesLimits(xMin,xMax,yMin,yMax, ImPlotCond_Always);                      
                     if(showSubplotIndex) ImPlot::PlotScatter(std::to_string(i).c_str(), samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size(), markerSpec);
                     else ImPlot::PlotScatter("##scatter", samplesWindowMatrixReal[i].data(), samplesWindowMatrixImag[i].data(),samplesWindowMatrixReal[i].size(), markerSpec);
+                    // Markers are in I (x) and Q (y); every subplot shows the
+                    // same pair, and dragging one in any subplot moves them all.
+                    if(markers.displayXMarkers)
+                    {
+                        ImPlot::DragLineX(markers.XmarkerTD0ID,&markers.XmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagX(markers.XmarkerTD0, ImVec4(1,0,0,1), "M1");
+                        ImPlot::DragLineX(markers.XmarkerTD1ID,&markers.XmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagX(markers.XmarkerTD1, ImVec4(1,0,0,1), "M2");
+                    }
+                    if(markers.displayYMarkers)
+                    {
+                        ImPlot::DragLineY(markers.YmarkerTD0ID,&markers.YmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagY(markers.YmarkerTD0, ImVec4(1,0,0,1), "M1");
+                        ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
+                        ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
+                    }
+                    if(i == 0) axis = ImPlot::GetPlotLimits();
                     ImPlot::EndPlot();
                 }
             }
@@ -289,14 +306,14 @@ namespace gui
         ImGui::Checkbox("X markers", &markers.displayXMarkers);
         if(ImGui::Button("Reset x markers"))
         {
-            markers.XmarkerTD0 = axis.X.Min+10;
-            markers.XmarkerTD1 = axis.X.Max-20;                    
+            markers.XmarkerTD0 = axis.X.Min + 0.25*(axis.X.Max-axis.X.Min);
+            markers.XmarkerTD1 = axis.X.Min + 0.75*(axis.X.Max-axis.X.Min);
         }
         ImGui::Checkbox("Y markers", &markers.displayYMarkers);                
         if(ImGui::Button("Reset y markers"))
         {
-            markers.YmarkerTD0 = axis.Y.Min+10;
-            markers.YmarkerTD1 = axis.Y.Max-10;                    
+            markers.YmarkerTD0 = axis.Y.Min + 0.25*(axis.Y.Max-axis.Y.Min);
+            markers.YmarkerTD1 = axis.Y.Min + 0.75*(axis.Y.Max-axis.Y.Min);
         }
         ImGui::EndChild();
     }
