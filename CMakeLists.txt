@@ -37,6 +37,7 @@ add_library(waveviewer_core STATIC
     processing/Transformations.cpp
     processing/Windowing.cpp
     processing/InputSource.cpp
+    processing/FileHeader.cpp
     processing/AbstractSampleSource.cpp
     processing/SampleSource.cpp
     processing/SampleProc.cpp

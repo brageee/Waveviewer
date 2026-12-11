@@ -13,6 +13,7 @@
 #include <ctime>
 //#include "StringTools.h"
 #include "../processing/Structs.h"
+#include "../processing/FileHeader.h"
 
 namespace gui
 {
@@ -120,11 +121,11 @@ namespace gui
                 fm.frequency = frequency;
 
                 // Get filetype from filename
-                if(sm[7].str() == "u8" || sm[7].str() == "uc")                                      { fm.datatype = REAL_UINT8;                     fm.sampleType = 0; fm.endianness = 0; }
+                if(sm[7].str() == "u8" || sm[7].str() == "uc")                                      { fm.datatype = REAL_UINT8;                     fm.sampleType = 4; fm.endianness = 0; }
                 else if(sm[7].str() == "s8")                                                        { fm.datatype = REAL_INT8;                      fm.sampleType = 0; fm.endianness = 0; }
                 else if(sm[7].str() == "s16")                                                       { fm.datatype = REAL_INT16_LITTLE_ENDIAN;       fm.sampleType = 1; fm.endianness = 0; }
                 else if(sm[7].str() == "f32")                                                       { fm.datatype = REAL_FLOAT32_BYTE_SWAPPED;      fm.sampleType = 2; fm.endianness = 0; }
-                else if(sm[7].str() == "uc8" || sm[7].str() == "cu8")                               { fm.datatype = COMPLEX_UINT8;                  fm.sampleType = 0; fm.endianness = 0; }
+                else if(sm[7].str() == "uc8" || sm[7].str() == "cu8")                               { fm.datatype = COMPLEX_UINT8;                  fm.sampleType = 4; fm.endianness = 0; }
                 else if(sm[7].str() == "sc8" || sm[7].str() == "cs8" || sm[7].str() == "c8")        { fm.datatype = COMPLEX_INT8;                   fm.sampleType = 0; fm.endianness = 0; }
                 else if(sm[7].str() == "sc16" || sm[7].str() == "cs16" || sm[7].str() == "c16")     { fm.datatype = COMPLEX_INT16_LITTLE_ENDIAN;    fm.sampleType = 1; fm.endianness = 0; }
                 else if(sm[7].str() == "cfile" || sm[7].str() == "cf32" || sm[7].str() == "fc32")   { fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;   fm.sampleType = 2; fm.endianness = 0; }
@@ -213,11 +214,11 @@ namespace gui
             //std::cout << "real or complex: " << realOrComplex << std::endl;        
             //std::cout << "sample rate: " << sampleRateStr << std::endl;    
             //std::cout << "type: " << type << std::endl;        
-            if(type == "u8" || type == "uc")                                             { fm.datatype = REAL_UINT8;                     fm.sampleType = 0; fm.endianness = 0; }
+            if(type == "u8" || type == "uc")                                             { fm.datatype = REAL_UINT8;                     fm.sampleType = 4; fm.endianness = 0; }
             else if(type == "s8")                                                        { fm.datatype = REAL_INT8;                      fm.sampleType = 0; fm.endianness = 0; }
             else if(type == "s16")                                                       { fm.datatype = REAL_INT16_LITTLE_ENDIAN;       fm.sampleType = 1; fm.endianness = 0; }
             else if(type == "f32")                                                       { fm.datatype = REAL_FLOAT32_BYTE_SWAPPED;      fm.sampleType = 2; fm.endianness = 0; }
-            else if(type == "uc8" || type == "cu8")                                      { fm.datatype = COMPLEX_UINT8;                  fm.sampleType = 0; fm.endianness = 0; }
+            else if(type == "uc8" || type == "cu8")                                      { fm.datatype = COMPLEX_UINT8;                  fm.sampleType = 4; fm.endianness = 0; }
             else if(type == "sc8" || type == "cs8" || type == "c8")                      { fm.datatype = COMPLEX_INT8;                   fm.sampleType = 0; fm.endianness = 0; }
             else if(type == "sc16" || type == "cs16" || type == "c16")                   { fm.datatype = COMPLEX_INT16_LITTLE_ENDIAN;    fm.sampleType = 1; fm.endianness = 0; }
             else if(type == "cfile" || type == "cf32" || type == "fc32")                 { fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;   fm.sampleType = 2; fm.endianness = 0; }
@@ -323,11 +324,11 @@ namespace gui
             std::cout << "Found file metadata " << sm.str() << std::endl; 
             //std::string sampleRateStr = 
 
-            if(sm.str() == "u8" || sm.str() == "uc")                                         { fm.datatype = REAL_UINT8;                     fm.sampleType = 0; fm.endianness = 0; }
+            if(sm.str() == "u8" || sm.str() == "uc")                                         { fm.datatype = REAL_UINT8;                     fm.sampleType = 4; fm.endianness = 0; }
             else if(sm.str() == "s8")                                                        { fm.datatype = REAL_INT8;                      fm.sampleType = 0; fm.endianness = 0; }
             else if(sm.str() == "s16")                                                       { fm.datatype = REAL_INT16_LITTLE_ENDIAN;       fm.sampleType = 1; fm.endianness = 0; }
             else if(sm.str() == "f32")                                                       { fm.datatype = REAL_FLOAT32_BYTE_SWAPPED;      fm.sampleType = 2; fm.endianness = 0; }
-            else if(sm.str() == "uc8" || sm.str() == "cu8")                                  { fm.datatype = COMPLEX_UINT8;                  fm.sampleType = 0; fm.endianness = 0; }
+            else if(sm.str() == "uc8" || sm.str() == "cu8")                                  { fm.datatype = COMPLEX_UINT8;                  fm.sampleType = 4; fm.endianness = 0; }
             else if(sm.str() == "sc8" || sm.str() == "cs8" || sm.str() == "c8")              { fm.datatype = COMPLEX_INT8;                   fm.sampleType = 0; fm.endianness = 0; }
             else if(sm.str() == "sc16" || sm.str() == "cs16" || sm.str() == "c16")           { fm.datatype = COMPLEX_INT16_LITTLE_ENDIAN;    fm.sampleType = 1; fm.endianness = 0; }
             else if(sm.str() == "cfile" || sm.str() == "cf32" || sm.str() == "fc32")         { fm.datatype = COMPLEX_FLOAT32_BYTE_SWAPPED;   fm.sampleType = 2; fm.endianness = 0; }
@@ -392,6 +393,21 @@ namespace gui
     /// @return 
     inline bool getFileMetadata(std::string filename, FileInfo &fm)
     {
+        // Settings that belong to the previous file must not carry over
+        fm.filename = filename;
+        fm.dataOffset = 0;
+        fm.dataLength = 0;
+        fm.metadata.clear();
+        fm.headerError.clear();
+        fm.detectedFileType = "";
+
+        // File content first: formats with a header (WV, NPY, NPZ) say what they hold
+        if(ReadFileHeader(filename, fm))
+        {
+            std::cout << "Detected " << fm.detectedFileType << std::endl;
+            return true;
+        }
+
         FileInfo temp;
         
         // Check all known filename types for a match

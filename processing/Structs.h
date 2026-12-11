@@ -8,6 +8,8 @@
 #include <vector>
 #include <iostream>
 #include <fstream>
+#include <string>
+#include <utility>
 #include "DataTypes.h"
 
 struct FileInfo {
@@ -21,6 +23,11 @@ struct FileInfo {
     double sampleRate = 1000.0;
     double frequency = 0.0;
     double timestampStart = 0.0;
+    // Where the samples are in the file (container formats with a header)
+    uint64_t dataOffset = 0;          // bytes to skip before the first sample
+    uint64_t dataLength = 0;          // bytes of sample data; 0 = up to end of file
+    std::vector<std::pair<std::string, std::string>> metadata; // shown in the open dialog
+    std::string headerError;          // container recognised but not readable
 };
 
 struct Settings {

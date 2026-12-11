@@ -39,16 +39,20 @@ enum DataType {
 
 struct SupportedDataTypes{
     int num = 1;
-    std::vector<DataType> types = {COMPLEX_FLOAT32,
+    std::vector<DataType> types = {COMPLEX_DOUBLE,
+    COMPLEX_FLOAT32,
     COMPLEX_FLOAT32_BYTE_SWAPPED,
     COMPLEX_INT16_BIG_ENDIAN,
     COMPLEX_INT16_LITTLE_ENDIAN,
     COMPLEX_INT8,
+    COMPLEX_UINT8,
+    REAL_DOUBLE,
     REAL_FLOAT32,
     REAL_FLOAT32_BYTE_SWAPPED,
     REAL_INT16_BIG_ENDIAN,
     REAL_INT16_LITTLE_ENDIAN,
     REAL_INT8,
+    REAL_UINT8,
     };
 };
 
@@ -82,8 +86,12 @@ inline bool IsNative(DataType dt)
         return false;
 }
 
+// Open-dialog sample type: 0 = int8, 1 = int16, 2 = float32,
+// 3 = float64 (little endian only), 4 = uint8
 inline DataType FileConfigureToDataType(int rc, int st, int e)
 {
+    if(st == 3) return e != 0 ? UNKNOWN : rc == 0 ? COMPLEX_DOUBLE : REAL_DOUBLE;
+    if(st == 4) return rc == 0 ? COMPLEX_UINT8 : REAL_UINT8;
     if(rc == 0) //complex
     {
         if(st == 0)            
@@ -123,6 +131,23 @@ inline DataType FileConfigureToDataType(int rc, int st, int e)
         }
     }
     return UNKNOWN;
+}
+
+/** Inverse of FileConfigureToDataType, for formats detected from file content. */
+inline void DataTypeToFileConfigure(DataType dt, int &rc, int &st, int &e)
+{
+    rc = IsComplex(dt) ? 0 : 1;
+    e = 0;
+    switch (dt) {
+        case COMPLEX_INT8:  case REAL_INT8:  st = 0; break;
+        case COMPLEX_INT16_LITTLE_ENDIAN: case REAL_INT16_LITTLE_ENDIAN: st = 1; break;
+        case COMPLEX_INT16_BIG_ENDIAN:    case REAL_INT16_BIG_ENDIAN:    st = 1; e = 1; break;
+        case COMPLEX_FLOAT32_BYTE_SWAPPED: case REAL_FLOAT32_BYTE_SWAPPED: st = 2; break;
+        case COMPLEX_FLOAT32: case REAL_FLOAT32: st = 2; e = 1; break;
+        case COMPLEX_DOUBLE:  case REAL_DOUBLE:  st = 3; break;
+        case COMPLEX_UINT8:   case REAL_UINT8:   st = 4; break;
+        default: break;
+    }
 }
 
 inline std::string DataTypeToString(DataType dataType)

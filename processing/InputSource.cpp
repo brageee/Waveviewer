@@ -1,5 +1,6 @@
 #include "InputSource.h"
 
+#include <algorithm>
 #include <cstring>
 
 /*
@@ -47,8 +48,8 @@ inline void DecodeSample(const uint8_t *p, size_t scalarBytes, ScalarDecoder dec
 template<typename T>
 class BlockSampleAdapter : public SampleAdapter<T> {
 public:
-    BlockSampleAdapter(size_t scalarBytes, ScalarDecoder decode)
-        : scalarBytes(scalarBytes), decode(decode) {}
+    BlockSampleAdapter(size_t scalarBytes, ScalarDecoder decode, uint64_t dataOffset)
+        : scalarBytes(scalarBytes), decode(decode), dataOffset(dataOffset) {}
 
     size_t SampleSize() override { return scalarBytes * ScalarsPerSample<T>::value; }
 
@@ -59,7 +60,7 @@ public:
         const size_t sampleSize = SampleSize();
         buffer.resize(length * sampleSize);
         fileHandler.clear(); // a previous short read must not poison later reads
-        fileHandler.seekg(static_cast<std::streamoff>(start) * static_cast<std::streamoff>(sampleSize), std::ios::beg);
+        fileHandler.seekg(static_cast<std::streamoff>(dataOffset) + static_cast<std::streamoff>(start) * static_cast<std::streamoff>(sampleSize), std::ios::beg);
         fileHandler.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
         const size_t samplesRead = static_cast<size_t>(fileHandler.gcount()) / sampleSize;
         fileHandler.clear();
@@ -70,6 +71,7 @@ public:
 private:
     size_t scalarBytes;
     ScalarDecoder decode;
+    uint64_t dataOffset;   // header bytes in front of the first sample
     std::vector<uint8_t> buffer;
 };
 
@@ -146,8 +148,15 @@ size_t InputSource<T>::OpenFile(FileInfo fileInfo)
         return 0;
     }
 
-    sampleAdapter = std::make_unique<BlockSampleAdapter<T>>(scalarBytes, decode);
-    numSamples = static_cast<size_t>(fileSize) / sampleAdapter->SampleSize();
+    // Container formats (WV, NPY, NPZ) put a header in front of the samples
+    // and may have trailing bytes after them.
+    const uint64_t size = static_cast<uint64_t>(fileSize);
+    uint64_t dataBytes = size > fileInfo.dataOffset ? size - fileInfo.dataOffset : 0;
+    if (fileInfo.dataLength > 0)
+        dataBytes = std::min(dataBytes, fileInfo.dataLength);
+
+    sampleAdapter = std::make_unique<BlockSampleAdapter<T>>(scalarBytes, decode, fileInfo.dataOffset);
+    numSamples = static_cast<size_t>(dataBytes / sampleAdapter->SampleSize());
     return static_cast<size_t>(fileSize);
 }
 

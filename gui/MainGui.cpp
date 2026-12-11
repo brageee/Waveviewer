@@ -1470,7 +1470,7 @@ void MainGui::HandlePopups()
     if(!inputConfigured || reconfigureFile)
     {            
         ImGui::OpenPopup("Config");            
-        ImGui::SetNextWindowSize(ImVec2(static_cast<float>(500), static_cast<float>(250)));//,ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(560.0f, 0.0f)); // height fits the content (metadata varies)
         if (ImGui::BeginPopupModal("Config"))
         {
             ImGui::Text("Configure input file");                
@@ -1483,23 +1483,48 @@ void MainGui::HandlePopups()
             ImGui::SameLine();
             ImGui::RadioButton("8 bit signed integer", &fileinfo.sampleType, 0); ImGui::SameLine();                                   
             ImGui::RadioButton("16 bit integer", &fileinfo.sampleType, 1); ImGui::SameLine();                
-            ImGui::RadioButton("32 bit float", &fileinfo.sampleType, 2);               
+            ImGui::RadioButton("32 bit float", &fileinfo.sampleType, 2);
+            ImGui::Dummy(ImVec2(ImGui::CalcTextSize("Sample type").x, 0.0f)); ImGui::SameLine();
+            ImGui::RadioButton("8 bit unsigned integer", &fileinfo.sampleType, 4); ImGui::SameLine();
+            ImGui::RadioButton("64 bit float", &fileinfo.sampleType, 3);
             //Endianness e = LITTLE_ENDIAN;                
             ImGui::Text("Byte order");
             ImGui::RadioButton("Little endian", &fileinfo.endianness, 0); ImGui::SameLine();
             ImGui::RadioButton("Big endian", &fileinfo.endianness, 1);
             fileinfo.datatype = FileConfigureToDataType(fileinfo.realOrComplex, fileinfo.sampleType, fileinfo.endianness);
-            fileinfo.supportedFormat = IsSupported(fileinfo.datatype);
+            fileinfo.supportedFormat = IsSupported(fileinfo.datatype) && fileinfo.headerError.empty();
             ImGui::Text("Sampling rate");
             ImGui::SameLine();
             ImGui::InputDouble("##samplingrateinput", &fileinfo.sampleRate);
             if(fileinfo.detectedFileType != "") ImGui::TextUnformatted(("Detected file type: " + fileinfo.detectedFileType).c_str());
+            if(fileinfo.dataOffset > 0 || fileinfo.dataLength > 0)
+            {
+                std::string where = "Header: " + std::to_string(fileinfo.dataOffset) + " bytes";
+                const int sampleBytes = getDataTypeByteSize(fileinfo.datatype);
+                if(fileinfo.dataLength > 0 && sampleBytes > 0)
+                    where += ", " + std::to_string(fileinfo.dataLength / static_cast<uint64_t>(sampleBytes)) + " samples";
+                ImGui::TextUnformatted(where.c_str());
+            }
+            if(!fileinfo.metadata.empty() && ImGui::BeginTable("##filemetadata", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV))
+            {
+                ImGui::TableSetupColumn("##key", ImGuiTableColumnFlags_WidthFixed);
+                ImGui::TableSetupColumn("##value", ImGuiTableColumnFlags_WidthStretch);
+                for(const auto &kv : fileinfo.metadata)
+                {
+                    ImGui::TableNextRow();
+                    ImGui::TableNextColumn(); ImGui::TextUnformatted(kv.first.c_str());
+                    ImGui::TableNextColumn(); ImGui::TextWrapped("%s", kv.second.c_str());
+                }
+                ImGui::EndTable();
+            }
+            if(!fileinfo.headerError.empty())
+                ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", fileinfo.headerError.c_str());
             if (ImGui::Button("Save"))
             {
                 if(!fileinfo.supportedFormat)
                 {
                     showError = true;
-                    errorMsg = "File type is not supported yet!";                
+                    errorMsg = fileinfo.headerError.empty() ? "File type is not supported yet!" : fileinfo.headerError;
                 }                       
                 inputConfigured = true;
                 displayFileDialogOpen = false;                     

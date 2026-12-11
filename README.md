@@ -65,6 +65,25 @@ shows how long each frame takes.
 
 ## Usage ##
 
+### Opening files ###
+Raw sample files are configured in the dialog that opens with the file: complex
+or real; int8, uint8, int16, float32 or float64; byte order; sample rate. Common
+filename suffixes (`.cs16`, `.cf32`, `.cu8`, ...) preselect the format.
+
+These formats are recognised from their content, with the format, sample rate
+and metadata read from the file:
+
+- **Rohde & Schwarz waveforms (`.wv`)**: int16 I/Q from the `WAVEFORM` tag,
+  sample rate from `CLOCK`. The checksum is verified when the file sets one.
+  Encrypted waveforms cannot be read.
+- **NumPy `.npy`**: complex64/128, float32/64, int16, int8, uint8. An array of
+  shape (N, 2) is read as interleaved I/Q.
+- **NumPy `.npz`** (from `np.savez`): the largest array is the signal; a scalar
+  named `fs`, `sample_rate`, `samp_rate` or `rate` sets the sample rate.
+  Archives from `np.savez_compressed` are not supported.
+
+Samples are processed as 32-bit floats; float64 files are converted on reading.
+
 ### Plot domains ###
 Waveviewer currently provides four plot domains to visualize signals: time domain, power spectrum, spectrogram and scatter plot.
 
