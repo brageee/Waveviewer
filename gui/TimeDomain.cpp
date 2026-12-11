@@ -88,28 +88,37 @@ namespace gui
     {
         //Check number of windows to display
         float numWins = 0.0f;
-        if(displayReal) numWins++;      
-        if(displayImag && !isReal) numWins++;  
+        if(displayReal || (displayImag && !isReal)) numWins++; // I and Q share one plot
         if(displayAM) numWins++;
         if(displayFM) numWins++;
         if(displayPhase) numWins++;  
         ImGui::BeginChild("PlotData");
         if (ImPlot::BeginAlignedPlots("AlignedGroup")) 
         {             
-            if(displayReal)
-            {                                                                                                                                                                                                  
-                if(ImPlot::BeginPlot("##tdreal", ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
-                {                                                         
-                    ImPlot::SetupAxes("Samples","Real");                                                                                                        
+            const bool showI = displayReal;
+            const bool showQ = displayImag && !isReal;
+            if(showI || showQ)
+            {
+                if(ImPlot::BeginPlot("##tdiq", ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
+                {
+                    ImPlot::SetupAxes("Samples", isReal ? "Real" : "I/Q");
+                    if(!isReal)
+                        ImPlot::SetupLegend(ImPlotLocation_NorthEast);
                     if(updateXAxis[0]){
-                        ImPlot::SetupAxisLimits(ImAxis_X1, axis.X.Min, axis.X.Max, ImPlotCond_Always);//, ImPlotCond_Once);                                
-                        //ImPlot::SetupAxisLimits(ImAxis_Y1, yRealMin, yRealMax, ImPlotCond_Always);//, ImPlotCond_Once);                                
-                    } 
-                    if(resizeY[0])    
+                        ImPlot::SetupAxisLimits(ImAxis_X1, axis.X.Min, axis.X.Max, ImPlotCond_Always);
+                    }
+                    if(resizeY[0])
                     {
-                        ImPlot::SetupAxisLimits(ImAxis_Y1, yRealMin, yRealMax, ImPlotCond_Always);
-                        //resizeY[0] = false;
-                    } 
+                        // Fit the traces that are shown.
+                        float yMin = showI ? yRealMin : yImagMin;
+                        float yMax = showI ? yRealMax : yImagMax;
+                        if(showI && showQ)
+                        {
+                            yMin = std::min(yRealMin, yImagMin);
+                            yMax = std::max(yRealMax, yImagMax);
+                        }
+                        ImPlot::SetupAxisLimits(ImAxis_Y1, yMin, yMax, ImPlotCond_Always);
+                    }
                     ImPlot::SetupAxisFormat(ImAxis_X1, "%.0f");
                     ImPlot::SetupAxisLinks(ImAxis_X1, &axis.X.Min, &axis.X.Max);
                     if(markers.displayXMarkers)
@@ -123,84 +132,35 @@ namespace gui
                     {
                         ImPlot::PlotInfLines("##rv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
                     }
-                    if(markers.displayYMarkers && markers.controlTrace==0)
+                    if(markers.displayYMarkers && (markers.controlTrace==0 || markers.controlTrace==1))
                     {
                         ImPlot::DragLineY(markers.YmarkerTD0ID,&markers.YmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD0, ImVec4(1,0,0,1), "M1");
                         ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
                         ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
-                    }                       
-                    ImPlot::PlotLine("##real", displayIndices.data(), dataReal.data(), static_cast<int>(std::min(displayIndices.size(), dataReal.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));                                        
+                    }
+                    if(showI)
+                        ImPlot::PlotLine(isReal ? "##real" : "I", displayIndices.data(), dataReal.data(), static_cast<int>(std::min(displayIndices.size(), dataReal.size())), ImPlotSpec(ImPlotProp_LineColor, kColorI, ImPlotProp_LineWeight, 1.0f));
+                    if(showQ)
+                        ImPlot::PlotLine("Q", displayIndices.data(), dataImag.data(), static_cast<int>(std::min(displayIndices.size(), dataImag.size())), ImPlotSpec(ImPlotProp_LineColor, kColorQ, ImPlotProp_LineWeight, 1.0f));
                     //Handle zoom and pan'ing
-                    axis = ImPlot::GetPlotLimits();                     
+                    axis = ImPlot::GetPlotLimits();
                     if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
                     {
                         updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;  
+                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;
                         samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
-                    }                        
-                    if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
-                    if(markers.controlTrace == 0)                       
+                    }
+                    if(axis.X.Max>numSamples) axis.X.Max = numSamples;
+                    if(markers.controlTrace == 0 || markers.controlTrace == 1)
                     {
                         markers.yMarkerRangeMin = axis.Y.Min;
                         markers.yMarkerRangeMax = axis.Y.Max;
                     }
                     ImPlot::EndPlot();
                 }
-                updateXAxis[0] = false;                                                                           
-            }                          
-            if(displayImag && !isReal)
-            {                                                                                                    
-                if(ImPlot::BeginPlot("##tdimag",ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
-                {                                            
-                    ImPlot::SetupAxes("Samples","Imag"); 
-                    if(updateXAxis[1]){
-                        ImPlot::SetupAxisLimits(ImAxis_X1,axis.X.Min, axis.X.Max, ImPlotCond_Always);//, ImPlotCond_Once);                                                        
-                    } 
-                    if(resizeY[1])    
-                    {
-                        ImPlot::SetupAxisLimits(ImAxis_Y1, yImagMin, yImagMax, ImPlotCond_Always);//, ImPlotCond_Once);                                
-                        //resizeY[1] = false;
-                    }
-                    ImPlot::SetupAxisFormat(ImAxis_X1, "%.0f");                                
-                    ImPlot::SetupAxisLinks(ImAxis_X1, &axis.X.Min, &axis.X.Max);
-                    if(markers.displayXMarkers)
-                    {
-                        ImPlot::DragLineX(markers.XmarkerTD0ID,&markers.XmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
-                        ImPlot::TagX(markers.XmarkerTD0, ImVec4(1,0,0,1), "M1");
-                        ImPlot::DragLineX(markers.XmarkerTD1ID,&markers.XmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
-                        ImPlot::TagX(markers.XmarkerTD1, ImVec4(1,0,0,1), "M2");
-                    }
-                    if(markers.xPeriodic)
-                    {
-                        ImPlot::PlotInfLines("##iv", periodicXVals.data(), numPeriodicXVals, ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.3f, 0.7f, 0.2f, 0.700f), ImPlotProp_LineWeight, 1.0f));
-                    }
-                    if(markers.displayYMarkers && markers.controlTrace==1)
-                    {
-                        ImPlot::DragLineY(markers.YmarkerTD0ID,&markers.YmarkerTD0,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
-                        ImPlot::TagY(markers.YmarkerTD0, ImVec4(1,0,0,1), "M1");
-                        ImPlot::DragLineY(markers.YmarkerTD1ID,&markers.YmarkerTD1,ImVec4(1,0,0,0.5f),0.5f,ImPlotDragToolFlags_None);
-                        ImPlot::TagY(markers.YmarkerTD1, ImVec4(1,0,0,1), "M2");
-                    }                      
-                    ImPlot::PlotLine("##imag", displayIndices.data(), dataImag.data(), static_cast<int>(std::min(displayIndices.size(), dataImag.size())), ImPlotSpec(ImPlotProp_LineColor, ImVec4(0.409f, 0.510f, 0.835f, 1.000f), ImPlotProp_LineWeight, 1.0f));//,ImPlotLineFlags_None, 0, sizeof(float));                                                
-                    //Handle zoom and pan'ing
-                    axis = ImPlot::GetPlotLimits();                     
-                    if(axis.X.Min<currentSampleIndex || axis.X.Max > currentSampleIndex+samplesPerRow || std::abs((axis.X.Max-axis.X.Min) - samplesPerRow) > 1.0)
-                    {
-                        updatePlots = true;
-                        currentSampleIndex = (axis.X.Min>=0) ? AxisToSample(axis.X.Min) : 0;  
-                        samplesPerRow = AxisToSample(axis.X.Max-axis.X.Min);
-                    }                             
-                    if(axis.X.Max>numSamples) axis.X.Max = numSamples;                    
-                    if(markers.controlTrace == 1)                       
-                    {
-                        markers.yMarkerRangeMin = axis.Y.Min;
-                        markers.yMarkerRangeMax = axis.Y.Max;
-                    }      
-                    ImPlot::EndPlot();
-                }
-                updateXAxis[1] = false;                                       
-            }                
+                updateXAxis[0] = false;
+            }
             if(displayAM)
             {                                                                                           
                 if(ImPlot::BeginPlot("##tdam",ImVec2(-1, 0.95f*ImGui::GetWindowHeight()/numWins)))
@@ -623,17 +583,20 @@ namespace gui
         }
         ImGui::Separator();
         ImGui::Text("Plots to display");
-        if(ImGui::Checkbox("Real", &displayReal))
+        if(ImGui::Checkbox(isReal ? "Real" : "I", &displayReal))
         {
             resizeY[0] = true;
             updatePlots = true;
         }
         if(!isReal)
-            if(ImGui::Checkbox("Imag", &displayImag))
+        {
+            ImGui::SameLine();
+            if(ImGui::Checkbox("Q", &displayImag))
             {
-                resizeY[1] = true;
+                resizeY[0] = true;
                 updatePlots = true;
-            } 
+            }
+        }
         if(ImGui::Checkbox("AM Detects", &displayAM))
         {
             if(displayAM)
@@ -656,7 +619,7 @@ namespace gui
         ImGui::SetNextItemWidth(100);  
         ImGui::Text("Control");
         ImGui::SetNextItemWidth(100);  
-        ImGui::Combo("##controlTrace", &markers.controlTrace, "Real\0""Imag\0""AM\0""FM\0""Phase\0");   
+        ImGui::Combo("##controlTrace", &markers.controlTrace, isReal ? "Real\0""Imag\0""AM\0""FM\0""Phase\0" : "I\0""Q\0""AM\0""FM\0""Phase\0");
         ImGui::SetNextItemWidth(100.0f);
         ImGui::Text("Filter MA       "); ImGui::SameLine();
         ImGui::SetNextItemWidth(100.0f);
@@ -695,12 +658,11 @@ namespace gui
                 phaseMedian.reset(filterLenMedian[4]);
             updatePlots = true;
         }        
-        traceResize = resizeY[markers.controlTrace];
+        // I and Q (traces 0 and 1) share one plot and therefore one y axis.
+        const int resizeIdx = markers.controlTrace == 1 ? 0 : markers.controlTrace;
+        traceResize = resizeY[resizeIdx];
         ImGui::Checkbox("Auto-size Y", &traceResize);
-        if(traceResize)
-            resizeY[markers.controlTrace] = true;
-        else
-            resizeY[markers.controlTrace] = false;        
+        resizeY[resizeIdx] = traceResize;
         ImGui::Separator();
         ImGui::Text("Markers");
         ImGui::Checkbox("X markers", &markers.displayXMarkers);
