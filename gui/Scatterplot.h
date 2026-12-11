@@ -61,6 +61,7 @@ namespace gui
             double yMin = -1.0f;
             double yMax = 1.0f;
             bool scale = false;
+            bool autoSize = true;   // refit I and Q on every update; off keeps the current (zoomed) range
             double freqShift = 0.0f;
             double phaseAngle = 0.0f;
             float piOver180 = M_PI/180.0f;

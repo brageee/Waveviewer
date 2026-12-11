@@ -66,8 +66,9 @@ namespace gui
 
     void Scatterplot::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
-        if(setAxisFit)
-            ImPlot::SetNextAxesToFit(); 
+        // I and Q share one scale, so auto-size fits both axes. Fixed scaling
+        // sets the limits itself every frame.
+        const bool fitNow = setAxisFit && autoSize && !scale;
         //Plot scatterplot   
         ImGui::BeginChild("PlotData");
         if(ImPlot::BeginSubplots("##scatter", numRows, numCols, ImVec2(-1,PlotAreaHeight()), flags))
@@ -77,6 +78,8 @@ namespace gui
                 //Set line style
                 ImVec4 color = ImVec4(0.409f, 0.510f, 0.835f, 1.000f);
                 const ImPlotSpec markerSpec = ImPlotSpec(ImPlotProp_Marker, ImPlotMarker_Circle, ImPlotProp_MarkerSize, static_cast<float>(pointSizeDouble), ImPlotProp_MarkerFillColor, color, ImPlotProp_MarkerLineColor, color);
+                if(fitNow)
+                    ImPlot::SetNextAxesToFit();   // per subplot: it only applies to the next BeginPlot
                 if (ImPlot::BeginPlot(("##scatterplot" + std::to_string(i)).c_str())) {
                     if(scale) 
                         ImPlot::SetupAxesLimits(xMin,xMax,yMin,yMax, ImPlotCond_Always);                      
@@ -271,6 +274,14 @@ namespace gui
             numCols = 1;
         if(numRows<1)
             numRows = 1;
+        ImGui::BeginDisabled(scale);
+        if(ImGui::Checkbox("Auto-size", &autoSize) && autoSize)
+            setAxisFit = true;
+        ImGui::EndDisabled();
+        if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip(scale ? "Fixed scaling is on: the axes are set to +/- the scale."
+                                    : "Refit I and Q whenever the data changes.\n"
+                                      "Untick to keep a fixed (or zoomed) range while scrolling.");
         if(ImGui::Checkbox("Scaling", &scale) && !scale)
             setAxisFit = true;
         if(scale)

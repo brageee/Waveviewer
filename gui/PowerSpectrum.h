@@ -55,6 +55,8 @@ namespace gui
             vf powerWindow;      
             bool setAxisFit = true; 
             bool setAxisFitAfterUpdate = true;
+            bool autoSizeY = true;   // refit Y on every update, as the time domain does
+            bool forceYFit = true;   // one Y fit even when autoSizeY is off (first view, new units)
             ImPlotRect axis;
             vd periodicXVals;
             int numPeriodicXVals = 0;

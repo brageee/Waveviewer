@@ -87,7 +87,12 @@ namespace gui
     void PowerSpectrum::PlotData(int64_t &currentSampleIndex, Markers &markers, bool &updatePlots)
     {
         if(setAxisFit)
-            ImPlot::SetNextAxesToFit();  
+        {
+            ImPlot::SetNextAxisToFit(ImAxis_X1);
+            if(autoSizeY || forceYFit)
+                ImPlot::SetNextAxisToFit(ImAxis_Y1);
+            forceYFit = false;
+        }
         ImGui::BeginChild("PlotData");                 
         if(ImPlot::BeginPlot("##psdplot", ImVec2(-1,PlotAreaHeight())))
         { 
@@ -384,6 +389,7 @@ namespace gui
         if (ImGui::Combo("##power", &powerTransformIndex, "1\0""2\0""4\0""8\0""AM\0""FM\0""AutoCorr\0""DelayAndCorr\0""DelayAndIntegrate\0")) {                    
             transformationPower = powerTransformList[powerTransformIndex];
             setAxisFitAfterUpdate = true;
+            forceYFit = true;   // the y units change (dB, AM, autocorrelation...)
             updatePlots = true;
             if(transformationPower > 0)
             {
@@ -436,6 +442,11 @@ namespace gui
             delay = 0;
         //if(delay > fftSize)
         //    delay = fftSize;
+        if(ImGui::Checkbox("Auto-size Y", &autoSizeY) && autoSizeY)
+            setAxisFit = true;
+        if(ImGui::IsItemHovered())
+            ImGui::SetTooltip("Refit the power axis whenever the spectrum is recomputed.\n"
+                              "Untick to keep a fixed (or zoomed) y range while scrolling.");
         ImGui::Separator();
         ImGui::Text("Markers");
         ImGui::Checkbox("X markers", &markers.displayXMarkers);
