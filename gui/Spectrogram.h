@@ -99,7 +99,7 @@ namespace gui
             int windowTypeIndex= 0;
             WindowType windowType = windowTypeList[windowTypeIndex];
             int windowLength = 256;
-            ImPlotColormap map = ImPlotColormap_Greys;
+            ImPlotColormap map = ImPlotColormap_Viridis;
             vd periodicXVals;
             int numPeriodicXVals = 0;
             bool updatePeriodicXVals = false;
